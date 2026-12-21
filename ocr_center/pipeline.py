@@ -6,6 +6,7 @@ for long PDFs. PDF pages that carry a usable text layer skip OCR entirely.
 
 import logging
 import re
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +25,6 @@ NOISE_THRESHOLD = 3.5  # mean |img - median3(img)|; scanned speckle noise scores
 MIN_OCR_WIDTH = 1600  # upscale small images (phone screenshots, low-dpi scans)
 AUTO_INVERT = False  # tested on the RawData screenshots: no gain (line CER 0.149 vs 0.147), so off by default
 DARK_MEAN = 110  # mean grey level below which a page is treated as dark-mode
-MAX_RENDER_PIXELS = 60_000_000
 
 
 class ProcessingError(Exception):
@@ -97,7 +97,7 @@ def text_layer_is_usable(text: str) -> tuple[bool, str]:
     return True, ""
 
 
-def _iter_pdf_pages(path: Path, dpi: int, max_pages: int) -> Iterator[tuple[int, str | None, str, Image.Image | None]]:
+def _iter_pdf_pages(path: Path, dpi: int, max_pages: int, max_pixels: int) -> Iterator[tuple[int, str | None, str, Image.Image | None]]:
     try:
         pdf = pdfium.PdfDocument(str(path))
     except pdfium.PdfiumError as e:
@@ -120,8 +120,8 @@ def _iter_pdf_pages(path: Path, dpi: int, max_pages: int) -> Iterator[tuple[int,
                     continue
                 w, h = page.get_size()
                 scale = dpi / 72
-                if w * h * scale * scale > MAX_RENDER_PIXELS:
-                    scale = (MAX_RENDER_PIXELS / (w * h)) ** 0.5
+                if w * h * scale * scale > max_pixels:
+                    scale = (max_pixels / (w * h)) ** 0.5
                 bitmap = page.render(scale=scale, grayscale=True)
                 img = bitmap.to_pil()
                 bitmap.close()
@@ -133,15 +133,22 @@ def _iter_pdf_pages(path: Path, dpi: int, max_pages: int) -> Iterator[tuple[int,
         pdf.close()
 
 
-def _iter_image_pages(path: Path, max_pages: int) -> Iterator[tuple[int, str | None, str, Image.Image | None]]:
+def _check_pixels(im: Image.Image, max_pixels: int | None) -> None:
+    if max_pixels and im.width * im.height > max_pixels:
+        raise ProcessingError(f"image is {im.width}x{im.height}; the limit is {max_pixels // 1_000_000} megapixels")
+
+
+def _iter_image_pages(path: Path, max_pages: int, max_pixels: int | None) -> Iterator[tuple[int, str | None, str, Image.Image | None]]:
     try:
         im = Image.open(path)
+        _check_pixels(im, max_pixels)  # before decoding: a small file can hold a huge image
         im.load()
     except (OSError, Image.DecompressionBombError) as e:
         raise ProcessingError(f"cannot open image: {e}") from e
     for i, frame in enumerate(ImageSequence.Iterator(im)):
         if i >= max_pages:
             raise ProcessingError(f"image has more than {max_pages} frames")
+        _check_pixels(frame, max_pixels)
         yield i + 1, None, "", frame.copy()
 
 
@@ -185,17 +192,21 @@ def recognize_page(img: Image.Image, language: str, engine: OCREngine) -> tuple[
     return ocr, "tha+eng", f"thai letter share {share:.2f}; tha+eng confidence {c1} higher than eng {c2}"
 
 
-def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi: int = 300, max_pages: int = 300) -> ProcessResult:
+def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi: int = 300, max_pages: int = 300,
+                 max_page_pixels: int = 60_000_000, refuse_large_images: bool = False, budget_s: float | None = None) -> ProcessResult:
     if mime == PDF_MIME:
-        pages_iter = _iter_pdf_pages(path, dpi, max_pages)
+        pages_iter = _iter_pdf_pages(path, dpi, max_pages, max_page_pixels)
     elif mime in IMAGE_MIMES:
-        pages_iter = _iter_image_pages(path, max_pages)
+        pages_iter = _iter_image_pages(path, max_pages, max_page_pixels if refuse_large_images else None)
     else:
         raise ProcessingError(f"unsupported type {mime}")
 
     pages: list[dict] = []
     warnings: list[str] = []
+    started = time.monotonic()
     for page_no, layer_text, note, img in pages_iter:
+        if budget_s and time.monotonic() - started > budget_s:
+            raise ProcessingError(f"OCR took longer than {budget_s} seconds")
         page_warnings: list[str] = []
         if layer_text is not None:
             ocr = _text_layer_page(layer_text)

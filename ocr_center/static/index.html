@@ -46,6 +46,15 @@
   .ln { display:flex; gap:8px; font-size:14px; }
   .ln .c { color:var(--mute); font-size:12px; min-width:44px; text-align:right; }
   .ln .c.low { color:var(--bad); }
+  .ln:hover { background:#eef3ff; }
+  .boxes { position:relative; margin:8px 0; border:1px solid var(--line); }
+  .boxes img { display:block; width:100%; }
+  .boxes i { position:absolute; border:1.5px solid var(--acc); border-radius:2px; }
+  .boxes i.low { border-color:var(--bad); }
+  .boxes i.on { background:rgba(37,87,214,.25); }
+  .demo { padding:10px 20px; background:#fff7e6; border-bottom:1px solid #f3d9a4; font-size:14px; }
+  .samples { display:grid; gap:6px; margin-bottom:12px; }
+  .samples button { text-align:left; }
 </style>
 </head>
 <body>
@@ -62,9 +71,11 @@
   </span>
   <span id="health" class="meta"></span>
 </header>
+<div id="demoBar" class="demo" hidden></div>
 <main>
   <section>
     <div class="card">
+      <div id="samples" class="samples" hidden></div>
       <div id="drop" class="drop" tabindex="0">
         <strong>อัปโหลด PDF หรือรูปภาพ</strong><br>
         <span>Drop files here or click to choose (PDF, PNG, JPEG, TIFF, WEBP)</span>
@@ -100,7 +111,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 let key = localStorage.getItem("ocrKey") || "";
-let selected = null, searchMode = false, pollTimer = null, tab = "text";
+let selected = null, searchMode = false, pollTimer = null, tab = "text", demo = null;
 
 async function api(path, opts = {}) {
   const headers = Object.assign({}, opts.headers || {});
@@ -124,7 +135,42 @@ async function loadHealth() {
     $("#health").textContent = `${j.engine.name} ${j.engine.version} · ${j.auth}`;
     $("#authBox").hidden = j.auth !== "api-key";
     $("#apiKey").value = key;
+    if (j.demo) showDemo(j.demo, j.max_upload_mb);
   } catch (e) { $("#health").textContent = "server unreachable"; }
+}
+
+function showDemo(d, maxMb) {
+  demo = d;
+  $("#demoBar").replaceChildren(h("strong", {}, "Live demo"), ` · ไฟล์และผลลัพธ์ถูกลบอัตโนมัติใน ${d.ttl_min} นาที อย่าอัปโหลดเอกสารส่วนตัว · ` +
+    `Files and results are deleted after ${d.ttl_min} minutes. Do not upload private documents. Limit: ${maxMb} MB, ${d.max_pages} pages. · `,
+    h("a", { href: "https://github.com/Ratthabhumi/OCR_Center", target: "_blank", rel: "noopener" }, "Source code on GitHub"));
+  $("#demoBar").hidden = false;
+  $("#samples").replaceChildren(h("strong", {}, "ลองกับเอกสารตัวอย่าง / Try a sample"), ...d.samples.map(s => h("button", { type: "button", onclick: async () => {
+    $("#upMsg").textContent = "Starting…";
+    try { selected = (await json("/api/samples/" + s.name, { method: "POST" })).id; $("#upMsg").textContent = ""; }
+    catch (e) { $("#upMsg").textContent = e.message; return; }
+    searchMode = false; await loadList(); select(selected);
+  } }, s.label)));
+  $("#samples").hidden = false;
+}
+
+// Line boxes drawn over the original image. PDF pages have no browser-side image, so they only get the list.
+function drawBoxes(id, p, rows) {
+  const lines = p.blocks.flatMap(b => b.lines);
+  const img = h("img", { alt: "Original image with detected lines" });
+  const wrap = h("div", { class: "boxes", hidden: "" }, img);
+  lines.forEach((l, i) => {
+    if (!l.bbox) return;
+    const [x0, y0, x1, y1] = l.bbox, pc = (v, of) => (100 * v / of) + "%";
+    const box = h("i", { class: l.confidence != null && l.confidence < 60 ? "low" : "", title: `${l.confidence} · ${l.text}` });
+    Object.assign(box.style, { left: pc(x0, p.width), top: pc(y0, p.height), width: pc(x1 - x0, p.width), height: pc(y1 - y0, p.height) });
+    rows[i].addEventListener("mouseenter", () => box.classList.add("on"));
+    rows[i].addEventListener("mouseleave", () => box.classList.remove("on"));
+    wrap.append(box);
+  });
+  img.addEventListener("load", () => { wrap.hidden = false; URL.revokeObjectURL(img.src); });
+  api(`/api/documents/${id}/original`).then(r => r.blob()).then(b => { img.src = URL.createObjectURL(b); }).catch(() => {});
+  return wrap;
 }
 
 async function loadList() {
@@ -164,12 +210,18 @@ async function upload(files) {
   searchMode = false; await loadList(); if (selected) select(selected);
 }
 
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = h("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 async function download(path, name, open) {
   try {
     const blob = await (await api(path)).blob();
+    if (!open) return saveBlob(blob, name);
     const url = URL.createObjectURL(blob);
-    if (open) window.open(url, "_blank", "noopener");
-    else { const a = h("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove(); }
+    window.open(url, "_blank", "noopener");
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) { alert(e.message); }
 }
@@ -188,9 +240,12 @@ async function select(id, quiet) {
     ["Pages", d.page_count ?? "–"], ["Attempts", d.attempts], ["Uploaded", fmtTime(d.created_at)], ["Completed", fmtTime(d.completed_at)]];
   const actions = h("div", { class: "row" },
     h("button", { onclick: () => download(`/api/documents/${id}/original`, d.filename, true) }, "Original"),
+    h("button", { onclick: async () => {
+      try { saveBlob(new Blob([(await json(`/api/documents/${id}/result`)).final_text + "\n"], { type: "text/plain;charset=utf-8" }), base + ".txt"); } catch (e) { alert(e.message); }
+    }, title: "Text with your corrections", ...(d.status !== "completed" ? { disabled: "" } : {}) }, "TXT ⬇"),
     h("button", { onclick: () => download(`/api/documents/${id}/result.md`, base + ".md") , ...(d.status !== "completed" ? { disabled: "" } : {}) }, "Markdown ⬇"),
     h("button", { onclick: () => download(`/api/documents/${id}/result`, base + ".json"), ...(d.status !== "completed" ? { disabled: "" } : {}) }, "JSON ⬇"),
-    h("button", { onclick: async (ev) => { ev.target.disabled = true; ev.target.textContent = "Building…"; await download(`/api/documents/${id}/searchable.pdf`, base + ".searchable.pdf"); ev.target.disabled = false; ev.target.textContent = "Searchable PDF ⬇"; } }, "Searchable PDF ⬇"),
+    demo ? null : h("button", { onclick: async (ev) => { ev.target.disabled = true; ev.target.textContent = "Building…"; await download(`/api/documents/${id}/searchable.pdf`, base + ".searchable.pdf"); ev.target.disabled = false; ev.target.textContent = "Searchable PDF ⬇"; } }, "Searchable PDF ⬇"),
     h("button", { onclick: async () => { await json(`/api/documents/${id}/reprocess`, { method: "POST" }); loadList(); select(id); } }, "Reprocess"),
     h("button", { class: "danger", onclick: async () => {
       if (!confirm("Delete " + d.filename + " permanently?")) return;
@@ -201,7 +256,8 @@ async function select(id, quiet) {
   if (d.error) parts.push(h("p", { class: "err" }, "Error: " + d.error));
   for (const w of d.warnings || []) parts.push(h("div", { class: "warn" }, "⚠ " + w));
   if (d.status === "completed") {
-    const r = await json(`/api/documents/${id}/result`);
+    let r = await json(`/api/documents/${id}/result`);
+    const reload = async () => { r = await json(`/api/documents/${id}/result`); };
     const view = h("div");
     const show = t => {
       tab = t;
@@ -216,19 +272,23 @@ async function select(id, quiet) {
           h("div", { class: "row" }, h("strong", {}, "Page " + pg.page), lab, h("span", { class: "meta" }, "language: " + (lang?.language || "?") + " (" + (lang?.language_rationale || "") + ")")),
           ta,
           h("div", { class: "row", style: "margin-top:6px" },
-            h("button", { class: "primary", onclick: async () => { await json(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: ta.value, status: "HUMAN_VERIFIED" }) }); msg.textContent = "Saved (HUMAN_VERIFIED). Machine output is kept."; lab.textContent = "HUMAN_VERIFIED"; } }, "Save correction"),
-            h("button", { onclick: async () => { await json(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: ta.value, status: "NEEDS_SOURCE_VERIFICATION" }) }); msg.textContent = "Marked NEEDS_SOURCE_VERIFICATION"; lab.textContent = "NEEDS_SOURCE_VERIFICATION"; } }, "Needs source check"),
-            h("button", { onclick: async () => { await api(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "DELETE" }); ta.value = pg.machine_text; msg.textContent = "Reverted to machine text"; lab.textContent = "OCR_DERIVED"; } }, "Revert to OCR"), msg),
+            h("button", { class: "primary", onclick: async () => { await json(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: ta.value, status: "HUMAN_VERIFIED" }) }); await reload(); msg.textContent = "Saved (HUMAN_VERIFIED). Machine output is kept."; lab.textContent = "HUMAN_VERIFIED"; } }, "Save correction"),
+            h("button", { onclick: async () => { await json(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: ta.value, status: "NEEDS_SOURCE_VERIFICATION" }) }); await reload(); msg.textContent = "Marked NEEDS_SOURCE_VERIFICATION"; lab.textContent = "NEEDS_SOURCE_VERIFICATION"; } }, "Needs source check"),
+            h("button", { onclick: async () => { await api(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "DELETE" }); await reload(); ta.value = pg.machine_text; msg.textContent = "Reverted to machine text"; lab.textContent = "OCR_DERIVED"; } }, "Revert to OCR"), msg),
           h("details", {}, h("summary", { class: "meta" }, "Machine OCR text (never modified)"), h("pre", {}, pg.machine_text)));
       }));
       else if (t === "markdown") view.replaceChildren(h("pre", {}, r.markdown));
       else if (t === "json") view.replaceChildren(h("pre", {}, JSON.stringify(r.result, null, 2)));
-      else view.replaceChildren(...r.result.pages.map(p => h("div", { class: "pg" },
+      else view.replaceChildren(...r.result.pages.map(p => {
+        const rows = p.blocks.flatMap(b => b.lines.map(l => h("div", { class: "ln" },
+          h("span", { class: "c" + (l.confidence != null && l.confidence < 60 ? " low" : "") }, l.confidence ?? "—"), h("span", {}, l.text))));
+        return h("div", { class: "pg" },
         h("div", { class: "meta" }, `Page ${p.page} · ${p.source} · ${p.language}` + (p.mean_confidence != null ? ` · mean confidence ${p.mean_confidence}` : "") + (p.preprocessing.length ? ` · ${p.preprocessing.join(", ")}` : "")),
-        ...p.blocks.flatMap(b => b.lines.map(l => h("div", { class: "ln" },
-          h("span", { class: "c" + (l.confidence != null && l.confidence < 60 ? " low" : "") }, l.confidence ?? "—"), h("span", {}, l.text)))))));
+        d.mime_type.startsWith("image/") && r.result.page_count === 1 && p.width ? drawBoxes(id, p, rows) : null,
+          rows);
+      }));
     };
-    const tabs = h("div", { class: "tabs" }, [["text", "Text"], ["correct", "Correct"], ["pages", "Lines + confidence"], ["markdown", "Markdown"], ["json", "JSON"]]
+    const tabs = h("div", { class: "tabs" }, [["text", "Text"], ["correct", "Correct"], ["pages", "Lines, boxes + confidence"], ["markdown", "Markdown"], ["json", "JSON"]]
       .map(([t, label]) => h("button", { "data-t": t, onclick: () => show(t) }, label)));
     parts.push(tabs, view); show(tab);
   } else if (d.status !== "failed") {

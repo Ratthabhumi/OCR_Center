@@ -57,7 +57,10 @@ class TesseractEngine:
                 "-l", language, "--psm", str(self.psm),
                 *self._tessdata_args(), "txt", "tsv",
             ]
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout_s)
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout_s)
+            except subprocess.TimeoutExpired:
+                raise RuntimeError(f"OCR of one page took longer than {self.timeout_s} seconds") from None
             if proc.returncode != 0:
                 raise RuntimeError(f"tesseract failed: {proc.stderr.strip()[-500:]}")
             tsv = (Path(tmp) / "out.tsv").read_text(encoding="utf-8")

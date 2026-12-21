@@ -1,0 +1,18 @@
+# Public demo on Render's free plan (0.1 CPU, 512 MB). See docs/demo.md.
+services:
+  - type: web
+    name: ocr-center-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: OCR_DEMO_MODE
+        value: "true"
+      # Render's edge (Cloudflare) overwrites this header. X-Forwarded-For can be forged.
+      - key: OCR_CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # Neon connection string. Entered in the Render dashboard, never in Git.
+      - key: OCR_DATABASE_URL
+        sync: false

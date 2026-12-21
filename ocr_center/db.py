@@ -12,6 +12,8 @@ def create_pool(settings: Settings) -> ConnectionPool:
         min_size=1,
         max_size=10,
         kwargs={"row_factory": dict_row},
+        # Managed databases drop idle connections; replace dead ones instead of failing.
+        check=ConnectionPool.check_connection,
         open=True,
     )
     pool.wait(timeout=30)

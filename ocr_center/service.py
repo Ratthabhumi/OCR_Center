@@ -277,7 +277,9 @@ class DocumentService:
         path = self.storage.local_path(job["storage_key"])
         try:
             res = process_file(path, job["mime_type"], job["language"], self.engine,
-                               dpi=self.settings.render_dpi, max_pages=self.settings.max_pages)
+                               dpi=self.settings.render_dpi, max_pages=self.settings.max_pages,
+                               max_page_pixels=self.settings.max_page_pixels, refuse_large_images=self.settings.demo_mode,
+                               budget_s=self.settings.demo_job_budget_s if self.settings.demo_mode else None)
         except ProcessingError as e:
             self._fail(job, str(e), retry=False)
             return
