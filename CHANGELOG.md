@@ -1,0 +1,25 @@
+# Changelog
+
+Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+No version has been released yet; the package version is `0.1.0` (pre-release).
+
+## [Unreleased]
+
+### Added
+- Repository presentation: product README, architecture and workflow diagrams,
+  application screenshots, `docs/architecture.md`, `docs/api.md`, `docs/mcp.md`,
+  `SECURITY.md`, issue and pull request templates, Dependabot and CodeQL.
+
+## [0.1.0] - MVP (pre-release, unmerged, see PR #1)
+
+### Added
+- Thai/English image and PDF OCR with Tesseract 5, PDF text-layer reuse with corruption
+  detection, image preprocessing, searchable PDF output via OCRmyPDF.
+- Text, Markdown and structured JSON results with per-line confidence and
+  bounding boxes; original file and SHA-256 kept for traceability.
+- REST API (12 endpoints), MCP server (7 tools, Streamable HTTP and stdio), web UI.
+- PostgreSQL storage with a `SKIP LOCKED` job queue, retries and restart recovery.
+- `pg_trgm` whitespace-insensitive search for Thai and English.
+- API-key authentication with per-tenant isolation.
+- Docker Compose deployment, 17 pytest tests, 24-check end-to-end verification,
+  GitHub Actions CI.
