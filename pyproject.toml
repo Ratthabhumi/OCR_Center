@@ -1,0 +1,37 @@
+[project]
+name = "ocr-center"
+version = "0.1.0"
+description = "OCR_Center: Thai/English document intelligence service (REST + MCP)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "python-multipart>=0.0.9",
+  "psycopg[binary]>=3.2",
+  "psycopg-pool>=3.2",
+  "pypdfium2>=4.30",
+  "pillow>=10.4",
+  "mcp>=2.4,<3",
+  "ocrmypdf>=16",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "rapidfuzz>=3", "fpdf2>=2.8", "uharfbuzz>=0.40"]
+
+[project.scripts]
+ocr-center = "ocr_center.__main__:main"
+ocr-center-mcp = "ocr_center.mcp_server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ocr_center"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

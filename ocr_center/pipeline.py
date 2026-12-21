@@ -1,0 +1,232 @@
+"""Turn an uploaded file into text, Markdown and a structured JSON result.
+
+Pages are handled one at a time (render -> OCR -> discard) so memory stays flat
+for long PDFs. PDF pages that carry a usable text layer skip OCR entirely.
+"""
+
+import logging
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pypdfium2 as pdfium
+from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageSequence, ImageStat
+
+from .engines import Block, Line, OCREngine, PageOCR
+
+log = logging.getLogger(__name__)
+
+PDF_MIME = "application/pdf"
+IMAGE_MIMES = {"image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp"}
+LOW_CONFIDENCE = 60.0
+NOISE_THRESHOLD = 3.5  # mean |img - median3(img)|; scanned speckle noise scores >5
+MIN_OCR_WIDTH = 1600  # upscale small images (phone screenshots, low-dpi scans)
+MAX_RENDER_PIXELS = 60_000_000
+
+
+class ProcessingError(Exception):
+    """A document cannot be processed (corrupt, unsupported, too many pages)."""
+
+
+@dataclass
+class ProcessResult:
+    text: str
+    markdown: str
+    pages: list[dict]
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def page_count(self) -> int:
+        return len(self.pages)
+
+
+def sniff_mime(head: bytes) -> str | None:
+    if head.startswith(b"%PDF-"):
+        return PDF_MIME
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head[:4] in (b"II*\x00", b"MM\x00*"):
+        return "image/tiff"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head.startswith(b"BM"):
+        return "image/bmp"
+    return None
+
+
+def preprocess(img: Image.Image) -> tuple[Image.Image, list[str]]:
+    steps: list[str] = []
+    img = ImageOps.exif_transpose(img).convert("L")
+    if img.width < MIN_OCR_WIDTH:
+        factor = 2 if img.width * 2 >= MIN_OCR_WIDTH else 3
+        img = img.resize((img.width * factor, img.height * factor), Image.LANCZOS)
+        steps.append(f"upscale_x{factor}")
+    else:
+        med = img.filter(ImageFilter.MedianFilter(3))
+        noise = ImageStat.Stat(ImageChops.difference(img, med)).mean[0]
+        if noise > NOISE_THRESHOLD:
+            img = med
+            steps.append("denoise_median3")
+    return img, steps
+
+
+# --- PDF text-layer quality ---------------------------------------------------
+# Many Thai PDFs carry a broken text layer (legacy fonts, PUA glyphs, marks
+# re-ordered by the producer). Using it blindly gives garbage, so we check it.
+_THAI_MARK = "\u0e31\u0e34-\u0e3a\u0e47-\u0e4e"
+_ORPHAN_MARK = re.compile(f"(^|[^\u0e01-\u0e2e\u0e30-\u0e3a\u0e40-\u0e4e{_THAI_MARK}])[{_THAI_MARK}]", re.M)
+_PUA = re.compile("[\ue000-\uf8ff\ufffd]")
+
+
+def text_layer_is_usable(text: str) -> tuple[bool, str]:
+    stripped = re.sub(r"\s+", "", text)
+    if len(stripped) < 20:
+        return False, "no text layer"
+    bad = len(_ORPHAN_MARK.findall(text)) + len(_PUA.findall(text))
+    thai = len(re.findall("[\u0e00-\u0e7f]", text))
+    if bad and bad / max(thai, 1) > 0.002:
+        return False, f"text layer looks corrupted ({bad} misplaced Thai marks / private-use glyphs)"
+    return True, ""
+
+
+def _iter_pdf_pages(path: Path, dpi: int, max_pages: int) -> Iterator[tuple[int, str | None, str, Image.Image | None]]:
+    try:
+        pdf = pdfium.PdfDocument(str(path))
+    except pdfium.PdfiumError as e:
+        raise ProcessingError(f"cannot open PDF: {e}") from e
+    try:
+        n = len(pdf)
+        if n == 0:
+            raise ProcessingError("PDF has no pages")
+        if n > max_pages:
+            raise ProcessingError(f"PDF has {n} pages; the limit is {max_pages}")
+        for i in range(n):
+            page = pdf[i]
+            try:
+                tp = page.get_textpage()
+                text = tp.get_text_bounded().replace("\r\n", "\n")
+                tp.close()
+                ok, why = text_layer_is_usable(text)
+                if ok:
+                    yield i + 1, text, "", None
+                    continue
+                w, h = page.get_size()
+                scale = dpi / 72
+                if w * h * scale * scale > MAX_RENDER_PIXELS:
+                    scale = (MAX_RENDER_PIXELS / (w * h)) ** 0.5
+                bitmap = page.render(scale=scale, grayscale=True)
+                img = bitmap.to_pil()
+                bitmap.close()
+                reason = "" if why == "no text layer" else why
+                yield i + 1, None, reason, img
+            finally:
+                page.close()
+    finally:
+        pdf.close()
+
+
+def _iter_image_pages(path: Path, max_pages: int) -> Iterator[tuple[int, str | None, str, Image.Image | None]]:
+    try:
+        im = Image.open(path)
+        im.load()
+    except (OSError, Image.DecompressionBombError) as e:
+        raise ProcessingError(f"cannot open image: {e}") from e
+    for i, frame in enumerate(ImageSequence.Iterator(im)):
+        if i >= max_pages:
+            raise ProcessingError(f"image has more than {max_pages} frames")
+        yield i + 1, None, "", frame.copy()
+
+
+def _text_layer_page(text: str) -> PageOCR:
+    lines = [Line(text=t.strip(), confidence=None, bbox=(0, 0, 0, 0)) for t in text.split("\n") if t.strip()]
+    # Paragraphs: split on blank lines in the original text.
+    blocks, cur = [], []
+    for raw in text.split("\n"):
+        if raw.strip():
+            cur.append(Line(text=raw.strip(), confidence=None, bbox=(0, 0, 0, 0)))
+        elif cur:
+            blocks.append(Block(bbox=(0, 0, 0, 0), lines=cur))
+            cur = []
+    if cur:
+        blocks.append(Block(bbox=(0, 0, 0, 0), lines=cur))
+    return PageOCR(width=0, height=0, blocks=blocks or [Block(bbox=(0, 0, 0, 0), lines=lines)])
+
+
+def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi: int = 300, max_pages: int = 300) -> ProcessResult:
+    if mime == PDF_MIME:
+        pages_iter = _iter_pdf_pages(path, dpi, max_pages)
+    elif mime in IMAGE_MIMES:
+        pages_iter = _iter_image_pages(path, max_pages)
+    else:
+        raise ProcessingError(f"unsupported type {mime}")
+
+    pages: list[dict] = []
+    warnings: list[str] = []
+    for page_no, layer_text, note, img in pages_iter:
+        page_warnings: list[str] = []
+        if layer_text is not None:
+            ocr = _text_layer_page(layer_text)
+            source, steps = "pdf-text-layer", []
+        else:
+            if note:
+                page_warnings.append(f"{note}; used OCR instead")
+            img, steps = preprocess(img)
+            ocr = engine.recognize(img, language)
+            source = "ocr"
+            img.close()
+        conf = ocr.mean_confidence
+        if source == "ocr" and not ocr.lines:
+            page_warnings.append("no text found")
+        elif conf is not None and conf < LOW_CONFIDENCE:
+            page_warnings.append(f"low OCR confidence ({conf})")
+        warnings += [f"page {page_no}: {w}" for w in page_warnings]
+        pages.append(_page_dict(page_no, source, steps, ocr, page_warnings))
+        log.info("page %s done (%s, conf=%s)", page_no, source, conf)
+
+    text = "\n\n".join(p["text"] for p in pages).strip()
+    markdown = _markdown(pages)
+    return ProcessResult(text=text, markdown=markdown, pages=pages, warnings=warnings)
+
+
+def _page_dict(page_no: int, source: str, steps: list[str], ocr: PageOCR, warnings: list[str]) -> dict:
+    blocks = [
+        {
+            "bbox": list(b.bbox) if source == "ocr" else None,
+            "lines": [
+                {"text": ln.text, "confidence": ln.confidence, "bbox": list(ln.bbox) if source == "ocr" else None}
+                for ln in b.lines
+            ],
+        }
+        for b in ocr.blocks
+    ]
+    text = "\n\n".join("\n".join(ln["text"] for ln in b["lines"]) for b in blocks)
+    return {
+        "page": page_no,
+        "source": source,
+        "preprocessing": steps,
+        "width": ocr.width or None,
+        "height": ocr.height or None,
+        "mean_confidence": ocr.mean_confidence,
+        "text": text,
+        "blocks": blocks,
+        "warnings": warnings,
+    }
+
+
+def _markdown(pages: list[dict]) -> str:
+    out = []
+    multi = len(pages) > 1
+    for p in pages:
+        if multi:
+            out.append(f"## Page {p['page']}\n")
+        for b in p["blocks"]:
+            # Hard line breaks keep the document's line structure when rendered.
+            out.append("  \n".join(_md_escape(ln["text"]) for ln in b["lines"]) + "\n")
+    return "\n".join(out).strip() + "\n"
+
+
+def _md_escape(s: str) -> str:
+    return re.sub(r"^([#>*+-]|\d+\.)(\s)", r"\\\1\2", s)
