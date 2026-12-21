@@ -2,8 +2,9 @@
 
 ## Status
 
-OCR_Center is a pre-release MVP. It is **not hardened for public internet
-exposure**. Run it on localhost or a private network until the items under
+OCR_Center is a pre-release MVP. A normal install is **not hardened for public internet
+exposure**. The only setup meant for that is the [demo mode](docs/demo.md), which has
+anonymous sessions, hard limits and automatic deletion. Run it on localhost or a private network until the items under
 "Not implemented yet" are done and verified.
 
 ## Reporting a vulnerability
@@ -23,7 +24,8 @@ and there is no formal SLA.
   and in the storage path. Cross-tenant access returns 404. Covered by tests over
   REST and MCP.
 - Uploads: file type detected from content, size limit (`OCR_MAX_UPLOAD_MB`),
-  page limit (`OCR_MAX_PAGES`), per-page OCR timeout.
+  page limit (`OCR_MAX_PAGES`), per-page OCR timeout. Request bodies over the limit are cut off
+  while they are being read.
 - Original files are never modified or executed.
 - MCP over HTTP validates the `Host` header (`OCR_ALLOWED_HOSTS`) against DNS
   rebinding; local-path uploads are refused over HTTP.

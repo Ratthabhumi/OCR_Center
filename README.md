@@ -19,8 +19,12 @@ OCR_Center extracts text and structured data from screenshots, photographed
 slides, chat and social media images, charts, infographics, and scanned or
 digital PDFs. It has a web UI, a REST API and MCP tools.
 
-It works, and I run it with Docker Compose on my own machine. It is for private
-use and is not ready to be exposed to the internet. See
+**[Download the latest release](https://github.com/Ratthabhumi/OCR_Center/releases)** ·
+**[Install it locally](#local-installation)**
+
+It works, and I run it with Docker Compose on my own machine. A normal install is for
+private use and is not ready to be exposed to the internet. There is a separate, limited
+[demo mode](docs/demo.md) for that. See
 [Known limitations and security](#known-limitations-and-security).
 
 ## Why I built this
@@ -37,9 +41,9 @@ useful, and let people correct mistakes without losing the original OCR result.
 These come from the running app. The document shown is one of the synthetic test
 files in `samples/`.
 
-| Document list and OCR text | Lines with confidence scores |
+| Document list and OCR text | Line boxes and confidence scores |
 |---|---|
-| ![OCR result for a noisy, rotated Thai/English scan](docs/screenshots/ocr-result-text.png) | ![Page lines with confidence scores](docs/screenshots/ocr-lines-confidence.png) |
+| ![OCR result for a noisy, rotated Thai/English scan](docs/screenshots/ocr-result-text.png) | ![Detected lines drawn over the scan, with confidence scores](docs/screenshots/ocr-lines-confidence.png) |
 | **Structured JSON** | **Thai search** |
 | ![JSON with pages, blocks, lines and bounding boxes](docs/screenshots/ocr-structured-json.png) | ![Search results for the Thai query กรุงเทพ](docs/screenshots/search-thai.png) |
 
@@ -159,9 +163,14 @@ no accuracy figure for this set**.
   does not mean the text is right.
 - Formulas, charts and small numbers were the weakest areas.
 
-## Quick start
+## Local installation
 
-With Docker Compose:
+With Docker, download `docker-compose.yml` from the
+[releases page](https://github.com/Ratthabhumi/OCR_Center/releases) into an empty folder and run
+`docker compose up -d`. [docs/install.md](docs/install.md) covers settings, upgrades and
+removal.
+
+From source, also with Docker:
 
 ```bash
 git clone https://github.com/Ratthabhumi/OCR_Center.git
@@ -239,12 +248,13 @@ Corrections are not available over MCP yet: `document_ocr` returns the OCR text.
 ## Testing
 
 ```bash
-pytest -q                      # 19 tests, using real PostgreSQL and Tesseract
+pytest -q                      # 29 tests, using real PostgreSQL and Tesseract
 python scripts/verify_e2e.py   # 24 checks against a running service
 ```
 
 GitHub Actions runs both on every push. It also builds the Docker Compose setup,
-processes a file and checks that the result is still there after a restart.
+processes a file, and checks that the result and a correction are still there after a
+restart. Then it runs the demo mode with 0.1 CPU and 512 MB, the size of Render's free plan.
 
 The 24 checks cover Thai and English extraction, a 40-page scanned PDF (152 MB peak
 server memory), recovery after a crash, MCP over HTTP and stdio, and tenant isolation. A
@@ -266,7 +276,9 @@ the software works. They do not show how accurate it is on real documents.
 - Folder processing finds exact duplicates only, not similar images.
 - ChatGPT connectors need a public HTTPS endpoint with OAuth, which I have not built.
 
-**Run this on your own machine or a private network only.**
+**Run a normal install on your own machine or a private network only.** The demo mode is
+the one setup I made for public access. It deletes uploads and results after 15 minutes, and
+[docs/demo.md](docs/demo.md) lists its limits and what it does not protect against.
 
 - Each API key maps to a tenant. Document queries and file paths are scoped to that
   tenant, and asking for another tenant's document returns 404. Tests cover this over

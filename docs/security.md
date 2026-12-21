@@ -7,7 +7,9 @@ Verified by tests or by running the Docker Compose stack on the owner's machine:
 - Delete removes DB rows and files (test). Human corrections are tenant-scoped and cascade-deleted.
 - Compose binds the port to 127.0.0.1; dev mode (no keys) is announced in logs and `/health`.
 
-Not done (blockers before any public exposure):
+Demo mode (`OCR_DEMO_MODE`) is the only configuration meant for public access. Its limits and remaining risks are in [demo.md](demo.md).
+
+Not done (blockers before a normal install is exposed publicly):
 - No HTTPS/reverse-proxy config. API keys live in an environment variable; no rotation or per-user accounts. MCP has no OAuth.
 - No tested backup/restore for PostgreSQL and the file volume. No metrics or alerting; logs are plain stdout.
 - The rate limiter is per process (not shared across replicas). No upload virus scanning or retention policy.

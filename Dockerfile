@@ -9,6 +9,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY ocr_center ./ocr_center
+COPY samples ./samples
 RUN pip install --no-cache-dir .
 
 RUN useradd --create-home --uid 10001 ocr && mkdir -p /data && chown ocr /data
@@ -16,5 +17,5 @@ USER ocr
 ENV OCR_DATA_DIR=/data
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"
-CMD ["ocr-center", "--host", "0.0.0.0", "--port", "8000"]
+  CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ.get('PORT', '8000'), timeout=4)"
+CMD ["ocr-center", "--host", "0.0.0.0"]

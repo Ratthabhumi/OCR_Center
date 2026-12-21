@@ -1,0 +1,43 @@
+# Runs when a v* tag is pushed (or created with a release on github.com).
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag must match the package version
+        run: |
+          version=${TAG#v}
+          grep -qx "version = \"$version\"" pyproject.toml
+          grep -q "OCR_VERSION:-$version}" docker-compose.yml
+          echo "IMAGE=ghcr.io/ratthabhumi/ocr_center:$version" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          docker build -t "$IMAGE" --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" .
+      - name: Install from the compose file alone and test
+        run: |
+          mkdir /tmp/clean && cp docker-compose.yml /tmp/clean && cd /tmp/clean
+          docker compose up -d --no-build
+          "$GITHUB_WORKSPACE/scripts/smoke_test.sh" "$GITHUB_WORKSPACE/samples/invoice_scan.jpg"
+          docker compose down -v
+      - name: Push the image
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+      - name: Publish the pre-release
+        run: |
+          mkdir dist && cp docker-compose.yml dist/ && cp .env.example dist/env.example && zip -qr dist/samples.zip samples
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --verify-tag --title "OCR_Center $TAG" --notes-file "docs/releases/$TAG.md"
+          gh release upload "$TAG" dist/* --clobber
