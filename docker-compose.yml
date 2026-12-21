@@ -1,4 +1,5 @@
 # Local deployment: `docker compose up -d`, then open http://localhost:8000
+# Uses the released image. In a clone, add --build to run your own code. See docs/install.md.
 services:
   db:
     image: postgres:16
@@ -15,6 +16,7 @@ services:
     restart: unless-stopped
 
   app:
+    image: ghcr.io/ratthabhumi/ocr_center:${OCR_VERSION:-0.1.0}
     build: .
     depends_on:
       db:
@@ -27,11 +29,14 @@ services:
       OCR_ALLOWED_HOSTS: ${OCR_ALLOWED_HOSTS:-}
       OCR_WORKERS: ${OCR_WORKERS:-1}
       OCR_MAX_UPLOAD_MB: ${OCR_MAX_UPLOAD_MB:-50}
+      OCR_MAX_PAGES: ${OCR_MAX_PAGES:-300}
+      OCR_RATE_LIMIT_PER_MIN: ${OCR_RATE_LIMIT_PER_MIN:-240}
+      OCR_DEFAULT_LANGUAGE: ${OCR_DEFAULT_LANGUAGE:-auto}
     volumes:
       - files:/data
     # Bound to localhost only: dev mode has no authentication.
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${OCR_PORT:-8000}:8000"
     restart: unless-stopped
 
 volumes:
