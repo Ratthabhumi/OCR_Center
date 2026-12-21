@@ -27,7 +27,7 @@ and there is no formal SLA.
 - Original files are never modified or executed.
 - MCP over HTTP validates the `Host` header (`OCR_ALLOWED_HOSTS`) against DNS
   rebinding; local-path uploads are refused over HTTP.
-- A per-tenant request rate limit (default 240 per minute, in memory).
+- A per-tenant rate limit on the REST API, not on MCP (default 240 per minute, in memory).
 - Docker Compose binds the app to `127.0.0.1`.
 - Repository: secret scanning and push protection enabled.
 
