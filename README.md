@@ -19,12 +19,14 @@ OCR_Center extracts text and structured data from screenshots, photographed
 slides, chat and social media images, charts, infographics, and scanned or
 digital PDFs. It has a web UI, a REST API and MCP tools.
 
+**[Try the live demo](https://ocr-center-demo.onrender.com)** ·
 **[Download the latest release](https://github.com/Ratthabhumi/OCR_Center/releases)** ·
 **[Install it locally](#local-installation)**
 
 It works, and I run it with Docker Compose on my own machine. A normal install is for
-private use and is not ready to be exposed to the internet. There is a separate, limited
-[demo mode](docs/demo.md) for that. See
+private use and is not ready to be exposed to the internet. The live demo runs a separate,
+limited [demo mode](docs/demo.md) on free hosting. It sleeps when nobody uses it, so the first
+load can take about a minute. Please do not upload private documents to it. See
 [Known limitations and security](#known-limitations-and-security).
 
 ## Why I built this
