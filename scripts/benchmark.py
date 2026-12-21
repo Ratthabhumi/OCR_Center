@@ -96,7 +96,7 @@ def main() -> int:
     ap.add_argument("--psm", type=int, default=3)
     ap.add_argument("--tessdata", default=None)
     ap.add_argument("--label", default="")
-    ap.add_argument("--invert", choices=["auto", "off"], default="auto")
+    ap.add_argument("--invert", choices=["auto", "off"], default="off")
     ap.add_argument("--min-width", type=int, default=None, help="override pipeline.MIN_OCR_WIDTH (0 = never upscale)")
     ap.add_argument("--dark-mean", type=int, default=None)
     args = ap.parse_args()

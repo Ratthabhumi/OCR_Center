@@ -172,3 +172,30 @@ def test_searchable_pdf(client):
     t2 = time.monotonic()
     assert client.get(f"/api/documents/{d['id']}/searchable.pdf").status_code == 200
     assert time.monotonic() - t2 < (t2 - t)
+
+
+def test_corrections_persist_and_stay_separate(client):
+    d = wait_done(client, upload(client, "invoice_lowres.jpg")["id"])
+    before = client.get(f"/api/documents/{d['id']}/result").json()
+    assert before["pages"][0]["label"] == "OCR_DERIVED" and d["quality"] == "completed"
+    r = client.put(f"/api/documents/{d['id']}/pages/1/correction", json={"text": "แก้ไขโดยมนุษย์ ZEBRA99"})
+    assert r.status_code == 200
+    after = client.get(f"/api/documents/{d['id']}/result").json()
+    assert after["pages"][0]["label"] == "HUMAN_VERIFIED" and "ZEBRA99" in after["final_text"]
+    assert after["text"] == before["text"] and after["result"] == before["result"]  # machine output untouched
+    hits = client.get("/api/documents/search", params={"q": "zebra99"}).json()
+    assert d["id"] in [h["document"]["id"] for h in hits]
+    assert client.put(f"/api/documents/{d['id']}/pages/9/correction", json={"text": "x"}).status_code == 404
+    assert client.put(f"/api/documents/{d['id']}/pages/1/correction", json={"text": "x", "status": "bad"}).status_code == 400
+    client.delete(f"/api/documents/{d['id']}/pages/1/correction")
+    assert client.get(f"/api/documents/{d['id']}/result").json()["pages"][0]["label"] == "OCR_DERIVED"
+
+
+def test_correction_tenant_isolation_and_rate_limit(make_client):
+    c = make_client(api_keys="key-a:tenant-a,key-b:tenant-b", rate_limit_per_min=40)
+    A, B = {"Authorization": "Bearer key-a"}, {"Authorization": "Bearer key-b"}
+    d = wait_done(c, upload(c, "invoice_lowres.jpg", headers=A)["id"], headers=A)
+    assert c.put(f"/api/documents/{d['id']}/pages/1/correction", json={"text": "x"}, headers=B).status_code == 404
+    codes = [c.get("/api/documents", headers=B).status_code for _ in range(45)]
+    assert 429 in codes and codes[0] == 200
+    assert c.get("/api/documents", headers=A).status_code in (200, 429)
