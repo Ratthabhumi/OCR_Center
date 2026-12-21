@@ -1,16 +1,27 @@
-# OCR_Center
+<p align="center">
+  <img src="docs/assets/social-preview.png" alt="OCR_Center: Thai and English OCR for images and PDFs" width="720">
+</p>
 
-A project to make text in images and PDFs easier to work with, mainly in Thai and English.
+<h1 align="center">OCR_Center</h1>
 
-[![CI](https://github.com/Ratthabhumi/OCR_Center/actions/workflows/ci.yml/badge.svg)](https://github.com/Ratthabhumi/OCR_Center/actions/workflows/ci.yml)
+<p align="center">Thai and English OCR for images and PDFs.</p>
+
+<p align="center">
+  <a href="https://github.com/Ratthabhumi/OCR_Center/actions/workflows/ci.yml"><img src="https://github.com/Ratthabhumi/OCR_Center/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/status-MVP%20%C2%B7%20pre--release-f59e0b" alt="Status: MVP, pre-release">
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776ab" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/OCR-Tesseract%205%20tha%2Beng-22d3ee" alt="OCR: Tesseract 5">
+  <img src="https://img.shields.io/badge/database-PostgreSQL%2016-336791" alt="PostgreSQL 16">
+  <img src="https://img.shields.io/badge/license-proprietary-64748b" alt="License: proprietary">
+</p>
 
 OCR_Center extracts text and structured data from screenshots, photographed
 slides, chat and social media images, charts, infographics, and scanned or
 digital PDFs. It has a web UI, a REST API and MCP tools.
 
-It works, and I run it with Docker Compose on my own machine. It is not ready to
-be exposed to the internet. See [Known limitations](#known-limitations) and
-[Security](#security).
+It works, and I run it with Docker Compose on my own machine. It is for private
+use and is not ready to be exposed to the internet. See
+[Known limitations and security](#known-limitations-and-security).
 
 ## Why I built this
 
@@ -108,7 +119,7 @@ without changing the API.
 | Web UI | One HTML file with plain JavaScript | No build step |
 | Files | Local disk | Enough for one machine; storage sits behind an interface if that changes |
 
-## OCR testing and results
+## OCR benchmark results
 
 I tested on two sets of real images. They are private, so they are not in this
 repository. I keep their results separate because only one set has ground truth.
@@ -149,7 +160,32 @@ no accuracy figure for this set**.
   does not mean the text is right.
 - Formulas, charts and small numbers were the weakest areas.
 
-## REST API
+## Quick start
+
+With Docker Compose:
+
+```bash
+git clone https://github.com/Ratthabhumi/OCR_Center.git
+cd OCR_Center
+docker compose up -d --build
+```
+
+Open <http://localhost:8000>. Documents are kept in Docker volumes, so they survive
+`docker compose down` and `up`.
+
+Without Docker, on Ubuntu or Debian with PostgreSQL already running:
+
+```bash
+sudo apt-get install tesseract-ocr tesseract-ocr-tha tesseract-ocr-eng
+python -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
+createdb -h 127.0.0.1 -U postgres ocr_center
+export OCR_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ocr_center
+ocr-center --port 8000
+```
+
+All settings are listed in [docs/configuration.md](docs/configuration.md).
+
+## REST API examples
 
 ```bash
 # Upload. Returns 202 with the document id; OCR runs in the background.
@@ -187,7 +223,7 @@ the source folder. Exact duplicates are processed once, and files it cannot read
 are listed in the manifest as skipped. The output contains the extracted text, so
 keep it out of Git if the images are private.
 
-## MCP integration
+## MCP setup
 
 AI assistants that support MCP can use the same documents through seven tools:
 `document_upload`, `document_status`, `document_get`, `document_ocr`,
@@ -200,55 +236,6 @@ claude mcp add --transport http ocr-center http://localhost:8000/mcp
 
 It also runs over stdio. [docs/mcp.md](docs/mcp.md) has the setup for both.
 Corrections are not available over MCP yet: `document_ocr` returns the OCR text.
-
-## Run locally
-
-With Docker Compose:
-
-```bash
-git clone https://github.com/Ratthabhumi/OCR_Center.git
-cd OCR_Center
-docker compose up -d --build
-```
-
-Open <http://localhost:8000>. Documents are kept in Docker volumes, so they survive
-`docker compose down` and `up`.
-
-Without Docker, on Ubuntu or Debian with PostgreSQL already running:
-
-```bash
-sudo apt-get install tesseract-ocr tesseract-ocr-tha tesseract-ocr-eng
-python -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
-createdb -h 127.0.0.1 -U postgres ocr_center
-export OCR_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ocr_center
-ocr-center --port 8000
-```
-
-## Configuration
-
-Settings are environment variables, or lines in a `.env` file.
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `OCR_DATABASE_URL` | `postgresql://postgres@127.0.0.1:5432/ocr_center` | PostgreSQL connection |
-| `OCR_DATA_DIR` | `./data` | Where files are stored |
-| `OCR_API_KEYS` | empty | `key:tenant` pairs, separated by commas. Empty means no authentication |
-| `OCR_ALLOWED_HOSTS` | empty | Extra host names allowed to call `/mcp` |
-| `OCR_WORKERS` | `1` | OCR worker threads |
-| `OCR_MAX_UPLOAD_MB` | `50` | Upload size limit |
-| `OCR_MAX_PAGES` | `300` | Page limit per document |
-| `OCR_DEFAULT_LANGUAGE` | `auto` | `auto`, or a Tesseract language such as `eng` or `tha+eng` |
-| `OCR_RATE_LIMIT_PER_MIN` | `240` | REST requests per minute per tenant; `0` turns it off |
-| `OCR_MAX_ATTEMPTS` | `3` | Attempts before a crashing job is marked failed |
-| `OCR_TESSDATA_DIR` | unset | Folder with other Tesseract models |
-
-Two things to know:
-
-- `docker-compose.yml` passes only `OCR_API_KEYS`, `OCR_ALLOWED_HOSTS`,
-  `OCR_WORKERS`, `OCR_MAX_UPLOAD_MB` and `OCR_DB_PASSWORD` from `.env`. To change
-  another setting in Docker, add it to that file.
-- [`.env.example`](.env.example) sets `OCR_DEFAULT_LANGUAGE=tha+eng`. Remove that
-  line if you copy the file and want `auto`.
 
 ## Testing
 
@@ -267,7 +254,7 @@ recorded run is in [docs/VERIFICATION.md](docs/VERIFICATION.md).
 These tests use synthetic documents from `scripts/make_samples.py`. They show that
 the software works. They do not show how accurate it is on real documents.
 
-## Known limitations
+## Known limitations and security
 
 - Accuracy on real images is measured on 30 screenshots only. I have no figures for
   photographed slides, paper scans, invoices or forms.
@@ -279,8 +266,6 @@ the software works. They do not show how accurate it is on real documents.
 - Corrections apply to a whole page of text, not to single lines.
 - Folder processing finds exact duplicates only, not similar images.
 - ChatGPT connectors need a public HTTPS endpoint with OAuth, which I have not built.
-
-## Security
 
 **Run this on your own machine or a private network only.**
 
@@ -308,7 +293,8 @@ I built this with AI assistance. Claude (Anthropic) wrote much of the code under
 direction, which is why it appears in the commit history.
 
 It depends on Tesseract, OCRmyPDF, PDFium, FastAPI, the MCP Python SDK, psycopg and
-PostgreSQL. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+PostgreSQL. Changes are listed in [CHANGELOG.md](CHANGELOG.md), and the branch naming rules are
+in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Copyright © 2026 Ratthabhumi Peansukmanee. All rights reserved. You can read the
 source to evaluate it, but no license to use, copy, modify or distribute it is
