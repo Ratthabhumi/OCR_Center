@@ -5,7 +5,7 @@
 <h1 align="center">OCR_Center</h1>
 
 <p align="center">
-  <strong>Developer-first document intelligence platform with Thai/English OCR, REST API, MCP integration, and searchable document storage.</strong>
+  <strong>Universal document intelligence platform for image and PDF OCR, structured extraction, REST API, and MCP integration.</strong>
 </p>
 
 <p align="center">
@@ -19,19 +19,27 @@
 
 ---
 
-OCR_Center turns PDFs and images into text, Markdown and structured JSON that
-people, programs and AI assistants can all use. A document is uploaded once,
-the original is kept byte-for-byte, and the result can be searched and retrieved
-later through a **web UI**, a **REST API** or **MCP**. All three go through the
-same tenant-scoped service layer and the same database.
+OCR_Center is a general-purpose image and document intelligence service. It
+turns images (screenshots, photographed slides, chat and social media captures,
+charts, infographics) and PDFs (digital or scanned) into text, Markdown and
+structured JSON that people, programs and AI assistants can all use. A document
+is uploaded once, the original is kept byte-for-byte, and the result can be
+searched and retrieved later through a **web UI**, a **REST API** or **MCP**.
+All three go through the same tenant-scoped service layer and the same database.
 
-It is built for Thai and English business documents first: Thai has no spaces
-between words, uses stacked vowel and tone marks, and often arrives as a PDF
-whose embedded text layer is corrupted. Those are the problems this project
-solves explicitly.
+```
+Image / PDF → OCR → structured result (pages, blocks, lines, boxes, confidence) → storage → search and retrieval
+```
 
-> **Status:** MVP implemented and verified on synthetic documents. Accuracy on
-> real-world business documents is being measured now and is not yet published.
+Thai and English are the primary languages. Thai has no spaces between words,
+uses stacked vowel and tone marks, and often arrives in PDFs whose embedded text
+layer is corrupted; those problems are handled explicitly. Business documents
+(invoices, receipts, forms, contracts) are one supported input type, not the
+product's focus.
+
+> **Status:** MVP implemented and verified end to end on synthetic test files.
+> Accuracy on real-world images is being measured; benchmark results will be
+> published in `docs/benchmark.md` when that work is merged.
 > Not ready for public deployment. See [Known limitations](#known-limitations).
 
 ## Contents
@@ -53,11 +61,11 @@ solves explicitly.
 
 ## Screenshots
 
-Captured from the running application with the bundled sample documents.
+Captured from the running application with the bundled synthetic sample files (a noisy Thai/English scan is shown; the same pipeline handles screenshots and photos).
 
 | Document list and OCR text | Lines with per-line confidence |
 |---|---|
-| ![OCR result for a noisy Thai/English invoice scan](docs/screenshots/ocr-result-text.png) | ![Per-page lines with confidence scores](docs/screenshots/ocr-lines-confidence.png) |
+| ![OCR result for a noisy, rotated Thai/English scan](docs/screenshots/ocr-result-text.png) | ![Per-page lines with confidence scores](docs/screenshots/ocr-lines-confidence.png) |
 | **Structured JSON output** | **Thai search across stored documents** |
 | ![Structured JSON with pages, blocks, lines and bounding boxes](docs/screenshots/ocr-structured-json.png) | ![Search results for the Thai query กรุงเทพ](docs/screenshots/search-thai.png) |
 
@@ -69,7 +77,7 @@ end-to-end verification run.
 | Capability | Details |
 |---|---|
 | Thai + English OCR | Tesseract 5 `tha+eng`, with Thai-specific fixes (SARA AM recomposition, text taken from the text renderer because TSV splits Thai glyph clusters) |
-| PDF and image input | PDF, PNG, JPEG, TIFF, WEBP; type checked by magic bytes, not extension |
+| Image and PDF input | JPG/JPEG, PNG, WEBP, TIFF, BMP and PDF (digital or scanned); type checked by magic bytes, not extension |
 | Text layer reuse | Digital PDFs use their own text layer; corrupted Thai text layers are detected per page and re-OCR'd with a warning |
 | Image preprocessing | Median denoise for noisy scans, upscaling for low-resolution photos |
 | Outputs | Plain text, Markdown, structured JSON (pages → blocks → lines, bounding boxes and confidence for OCR pages), searchable PDF via OCRmyPDF |
@@ -122,7 +130,7 @@ Full reference: [docs/api.md](docs/api.md). Interactive schema at
 
 ```bash
 # Upload (returns 202 with the document id; OCR runs in the background)
-curl -F file=@invoice.pdf http://localhost:8000/api/documents
+curl -F file=@document.pdf http://localhost:8000/api/documents   # or a .jpg / .png screenshot
 
 # Poll status, then fetch results
 curl http://localhost:8000/api/documents/<id>/status
@@ -227,8 +235,12 @@ full list and how to report a vulnerability.
 
 ## Known limitations
 
-- Accuracy on real Thai and English business documents has **not** been
-  published yet; current figures are from synthetic documents.
+- Real-world accuracy is not published in this README yet. The verification
+  figures here are from synthetic files; screenshot and slide-photo benchmarks
+  measure image OCR only and must not be read as accuracy for other document types.
+- Small text, dense or dark-background screenshots, angled photos of screens,
+  mathematical formulas and charts are known weak spots for Tesseract.
+- OCR confidence is Tesseract's own score, not a measure of correctness.
 - Tables come out as aligned text lines; table structure extraction is not built.
 - No human-correction workflow yet: results are machine output only.
 - Handwriting is not supported.
@@ -240,7 +252,8 @@ full list and how to report a vulnerability.
 | Milestone | Scope | State |
 |---|---|---|
 | MVP | Upload, OCR, retrieve, search, REST, MCP, tenant isolation, Docker Compose | Done |
-| Real-data validation | Benchmark on 30–50 real Thai/English pages with manual ground truth | In progress |
+| Real-image validation | Benchmark on real screenshots and photographed slides; per-image language selection and preprocessing | In progress |
+| Batch intake | CLI that submits folders of images/PDFs through the REST API and writes a quality report | Planned |
 | Release 1 | Human correction stored separately from machine output, table extraction | Planned |
 | Local production | Install and run on a real workstation, restart and backup drills | Planned |
 | Public release | User accounts, HTTPS, rate limits, backups, monitoring | Planned |
