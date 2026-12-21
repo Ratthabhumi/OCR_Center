@@ -1,0 +1,69 @@
+# Architecture
+
+![Architecture](assets/architecture.svg)
+
+## Components
+
+| Component | File | Responsibility |
+|---|---|---|
+| HTTP app | `ocr_center/api.py` | FastAPI routes for REST and the web UI; mounts MCP at `/mcp`; maps errors to `{"error": {"code", "message"}}` |
+| Auth | `ocr_center/auth.py` | Resolves the API key to a tenant. No keys configured = development mode, tenant `dev` |
+| Service layer | `ocr_center/service.py` | All business logic. Every method takes a tenant and every query filters on it |
+| Worker | `ocr_center/worker.py` | Claims queued documents with `FOR UPDATE SKIP LOCKED`, runs the pipeline, records results or errors |
+| Pipeline | `ocr_center/pipeline.py` | Per page: text-layer check, render, preprocess, OCR, build text / Markdown / JSON |
+| Engines | `ocr_center/engines/` | `OCREngine` interface; `tesseract.py` is the current implementation |
+| Storage | `ocr_center/storage.py` | `Storage` protocol; local filesystem implementation under `OCR_DATA_DIR/files/<tenant>/<id>/` |
+| MCP | `ocr_center/mcp_server.py` | Seven tools that wrap the service layer; Streamable HTTP and stdio entry point |
+| Schema | `ocr_center/schema.sql` | Idempotent schema applied at startup |
+
+## Data model
+
+- `documents`: one row per upload. Metadata (filename, MIME type, size, SHA-256,
+  language), processing state (`uploaded` → `processing` → `completed` / `failed`),
+  engine and version, attempts, error, warnings, timestamps. Indexed by
+  `(tenant_id, created_at)`, by queue order, and by `(tenant_id, sha256)`.
+- `results`: one row per completed document: `text`, `markdown`, `result`
+  (JSONB), and `search_text` (lower-cased, whitespace removed) with a `pg_trgm`
+  GIN index. Deleted with its document (`ON DELETE CASCADE`).
+
+## Design decisions and trade-offs
+
+**PostgreSQL as the job queue.** The `documents.status` column is the queue.
+Workers claim rows with `SKIP LOCKED`, so several threads or processes can share
+it safely. Jobs survive restarts, and rows left in `processing` by a crash are
+requeued at startup. Trade-off: throughput is bounded by one database, which is
+far above what CPU-bound OCR needs at this scale. Avoids running Redis/Celery.
+
+**One process.** Web, REST, MCP and workers share one process and one
+connection pool. Simple to deploy and debug. Scaling out means running more
+copies against the same database; the queue already supports that.
+
+**Trigram search instead of full-text search.** Thai is written without spaces
+between words, and OCR inserts spaces inconsistently. `to_tsvector` needs word
+boundaries, so it fails on Thai. Searching a whitespace-stripped copy with
+`pg_trgm` gives substring matching that works for both Thai and English without
+a Thai word segmenter or a vector database.
+
+**Text layer first, OCR second.** A digital PDF's own text is exact and fast,
+so it is used when valid. Many Thai PDFs embed broken text (re-ordered marks,
+private-use glyphs); the pipeline detects that per page and falls back to OCR,
+recording a warning so users know which source each page came from.
+
+**Thai-specific Tesseract handling.** Tesseract's TSV output splits Thai into
+glyph clusters, so line text comes from the text renderer while TSV is used for
+geometry and confidence. SARA AM written as two code points (`ํา`) is
+recomposed to `ำ`.
+
+**Originals are immutable.** The uploaded bytes are stored once and never
+modified. Their SHA-256 is stored and echoed in every structured result, so any
+output can be traced back to the exact source file.
+
+**Engine behind an interface.** Engine choice should follow measured accuracy
+on real documents, so the engine is isolated behind `OCREngine`.
+
+## Deployment
+
+`docker-compose.yml` runs two containers: `app` (this service, with Tesseract
+and OCRmyPDF installed) and `db` (`postgres:16`). Volumes `pgdata` and `files`
+hold all state. The app port is bound to `127.0.0.1` because the default
+configuration has no authentication.

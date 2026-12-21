@@ -1,0 +1,48 @@
+# Security policy
+
+## Status
+
+OCR_Center is a pre-release MVP. It is **not hardened for public internet
+exposure**. Run it on localhost or a private network until the items under
+"Not implemented yet" are done and verified.
+
+## Reporting a vulnerability
+
+Please do not open a public issue for a security problem. Use GitHub's private
+reporting: **Security → Report a vulnerability** on
+<https://github.com/Ratthabhumi/OCR_Center/security/advisories/new>.
+
+Include what you found, how to reproduce it, and the affected version or commit.
+Expect an acknowledgement within a few days; this is a solo-maintained project
+and there is no formal SLA.
+
+## What is in place
+
+- API-key authentication on REST and MCP, compared in constant time.
+- Each key maps to exactly one tenant; tenant ID is enforced in every SQL query
+  and in the storage path. Cross-tenant access returns 404. Covered by tests over
+  REST and MCP.
+- Uploads: file type detected from content, size limit (`OCR_MAX_UPLOAD_MB`),
+  page limit (`OCR_MAX_PAGES`), per-page OCR timeout.
+- Original files are never modified or executed.
+- MCP over HTTP validates the `Host` header (`OCR_ALLOWED_HOSTS`) against DNS
+  rebinding; local-path uploads are refused over HTTP.
+- Docker Compose binds the app to `127.0.0.1`.
+- Repository: secret scanning and push protection enabled.
+
+## Not implemented yet
+
+- Rate limiting and per-tenant quotas
+- HTTPS termination / reverse-proxy deployment configuration
+- User accounts, OAuth, key rotation and management (keys live in an environment variable)
+- Backup and tested restore procedure for PostgreSQL and the file volume
+- Structured audit logging, metrics and alerting
+- Malware scanning of uploads, retention policy
+- Independent security review
+
+## Configuration advice
+
+- Set `OCR_API_KEYS` to long random values before exposing the port to anything
+  other than your own machine. Never commit `.env`.
+- Change the default `OCR_DB_PASSWORD` in `docker-compose.yml` environments you
+  share with others.
