@@ -1,6 +1,7 @@
 """FastAPI app: REST API, web UI and the MCP endpoint (/mcp) in one process."""
 
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib import resources
@@ -88,8 +89,19 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return err(500, "internal_error", "internal server error")
 
     # ------------------------------------------------------------ deps
+    hits: dict[str, list[float]] = {}
+
     def tenant(request: Request) -> str:
-        return tenant_from_headers(request.headers, settings)
+        t = tenant_from_headers(request.headers, settings)
+        if settings.rate_limit_per_min > 0:
+            now = time.monotonic()
+            window = [x for x in hits.get(t, []) if now - x < 60]
+            if len(window) >= settings.rate_limit_per_min:
+                hits[t] = window
+                raise ServiceError(429, "rate_limited", "too many requests; slow down")
+            window.append(now)
+            hits[t] = window
+        return t
 
     Tenant = Annotated[str, Depends(tenant)]
 
@@ -175,6 +187,16 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         name = doc["filename"].rsplit(".", 1)[0] + ".searchable.pdf"
         return FileResponse(path, media_type="application/pdf",
                             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+    @app.put("/api/documents/{doc_id}/pages/{page}/correction", tags=["results"])
+    def put_correction(t: Tenant, doc_id: str, page: int, body: dict) -> dict:
+        """Store a human correction for a page. Machine output is kept untouched."""
+        return service.set_correction(t, doc_id, page, str(body.get("text", "")), body.get("status", "HUMAN_VERIFIED"))
+
+    @app.delete("/api/documents/{doc_id}/pages/{page}/correction", status_code=204, tags=["results"])
+    def remove_correction(t: Tenant, doc_id: str, page: int) -> Response:
+        service.delete_correction(t, doc_id, page)
+        return Response(status_code=204)
 
     @app.post("/api/documents/{doc_id}/reprocess", status_code=202, tags=["documents"])
     def reprocess(t: Tenant, doc_id: str, language: str | None = Query(None)) -> dict:
