@@ -1,29 +1,168 @@
-# OCR_Center
+<p align="center">
+  <img src="docs/assets/social-preview.png" alt="OCR_Center: Thai/English document intelligence" width="720">
+</p>
 
-Universal document intelligence service: upload a PDF or image, get Thai/English
-text, Markdown and structured JSON back, keep the original, and find it again
-later. People use the web UI, programs use the REST API, AI assistants use MCP.
-All three go through the same service layer and the same storage.
+<h1 align="center">OCR_Center</h1>
 
-Status: **MVP (Milestone A) and most of Release 1 are implemented and verified.**
-See [docs/VERIFICATION.md](docs/VERIFICATION.md) for the runtime evidence and
-[What is not done](#what-is-not-done) for the gaps.
+<p align="center">
+  <strong>Developer-first document intelligence platform with Thai/English OCR, REST API, MCP integration, and searchable document storage.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Ratthabhumi/OCR_Center/actions/workflows/ci.yml"><img src="https://github.com/Ratthabhumi/OCR_Center/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/status-MVP%20%C2%B7%20pre--release-f59e0b" alt="Status: MVP, pre-release">
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776ab" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/OCR-Tesseract%205%20tha%2Beng-22d3ee" alt="OCR: Tesseract 5">
+  <img src="https://img.shields.io/badge/database-PostgreSQL%2016-336791" alt="PostgreSQL 16">
+  <img src="https://img.shields.io/badge/license-proprietary-64748b" alt="License: proprietary">
+</p>
+
+---
+
+OCR_Center turns PDFs and images into text, Markdown and structured JSON that
+people, programs and AI assistants can all use. A document is uploaded once,
+the original is kept byte-for-byte, and the result can be searched and retrieved
+later through a **web UI**, a **REST API** or **MCP**. All three go through the
+same tenant-scoped service layer and the same database.
+
+It is built for Thai and English business documents first: Thai has no spaces
+between words, uses stacked vowel and tone marks, and often arrives as a PDF
+whose embedded text layer is corrupted. Those are the problems this project
+solves explicitly.
+
+> **Status:** MVP implemented and verified on synthetic documents. Accuracy on
+> real-world business documents is being measured now and is not yet published.
+> Not ready for public deployment. See [Known limitations](#known-limitations).
+
+## Contents
+
+[Screenshots](#screenshots) ·
+[Capabilities](#core-capabilities) ·
+[Architecture](#architecture) ·
+[Tech stack](#technology-stack) ·
+[Workflow](#ocr-processing-workflow) ·
+[REST API](#rest-api) ·
+[MCP](#mcp-integration) ·
+[Quick start](#quick-start) ·
+[Configuration](#configuration) ·
+[Testing](#testing-and-verification) ·
+[Security](#security-model) ·
+[Limitations](#known-limitations) ·
+[Roadmap](#roadmap) ·
+[Ownership](#project-ownership-and-credits)
+
+## Screenshots
+
+Captured from the running application with the bundled sample documents.
+
+| Document list and OCR text | Lines with per-line confidence |
+|---|---|
+| ![OCR result for a noisy Thai/English invoice scan](docs/screenshots/ocr-result-text.png) | ![Per-page lines with confidence scores](docs/screenshots/ocr-lines-confidence.png) |
+| **Structured JSON output** | **Thai search across stored documents** |
+| ![Structured JSON with pages, blocks, lines and bounding boxes](docs/screenshots/ocr-structured-json.png) | ![Search results for the Thai query กรุงเทพ](docs/screenshots/search-thai.png) |
+
+## Core capabilities
+
+Everything in this table is implemented and covered by automated tests or the
+end-to-end verification run.
+
+| Capability | Details |
+|---|---|
+| Thai + English OCR | Tesseract 5 `tha+eng`, with Thai-specific fixes (SARA AM recomposition, text taken from the text renderer because TSV splits Thai glyph clusters) |
+| PDF and image input | PDF, PNG, JPEG, TIFF, WEBP; type checked by magic bytes, not extension |
+| Text layer reuse | Digital PDFs use their own text layer; corrupted Thai text layers are detected per page and re-OCR'd with a warning |
+| Image preprocessing | Median denoise for noisy scans, upscaling for low-resolution photos |
+| Outputs | Plain text, Markdown, structured JSON (pages → blocks → lines, bounding boxes and confidence for OCR pages), searchable PDF via OCRmyPDF |
+| Original traceability | Original stored unchanged, SHA-256 recorded and echoed in the JSON result |
+| Search | Whitespace-insensitive substring search over Thai and English with PostgreSQL `pg_trgm` |
+| Background processing | Postgres-backed job queue, retries, requeue of interrupted jobs after a restart |
+| Large documents | Pages processed one at a time; a 40-page scanned PDF ran with 152 MB peak memory |
+| Multi-tenant isolation | API key → tenant; every SQL query and file path is tenant-scoped; cross-tenant IDs return 404 |
+| Three interfaces | Web UI, REST API (OpenAPI at `/docs`), MCP over Streamable HTTP and stdio |
+
+## Architecture
+
+<p align="center"><img src="docs/assets/architecture.svg" alt="OCR_Center architecture diagram" width="860"></p>
+
+One Python process serves the web UI, the REST API and the MCP endpoint, and
+runs the OCR worker threads. PostgreSQL is both the system of record and the
+job queue (`documents.status` + `FOR UPDATE SKIP LOCKED`), so there is no Redis,
+Celery or message broker to operate. Details and design trade-offs:
+[docs/architecture.md](docs/architecture.md).
+
+## Technology stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| Backend | Python 3.11+, FastAPI, uvicorn | Typed request handling and generated OpenAPI with little code |
+| OCR | Tesseract 5 (`tha`, `eng`) | Best Thai result of the engines measured so far, runs on CPU, Apache-2.0 |
+| PDF | pypdfium2, OCRmyPDF | Fast page rendering and text-layer access; searchable PDF output |
+| Database | PostgreSQL 16 | Storage, job queue and search in one service |
+| Search | `pg_trgm` | Works for Thai, where word-based full-text search does not |
+| AI integration | MCP Python SDK | Same tools for Claude, Cursor and other MCP clients |
+| Frontend | Plain HTML / CSS / JavaScript | No build step; one static file |
+| Deployment | Docker Compose | App + Postgres with persistent volumes |
+| Testing | pytest, end-to-end script, GitHub Actions | Real PostgreSQL and real Tesseract in CI, plus a Docker smoke test |
+
+## OCR processing workflow
+
+<p align="center"><img src="docs/assets/ocr-workflow.svg" alt="OCR processing workflow" width="860"></p>
+
+**Engine decision.** Tesseract 5 is the current engine. On the synthetic Thai
+test set it reached 0–3.3 % character error rate; PaddleOCR (PP-OCRv5 Thai, CPU)
+measured 63–70 % in the same setup. That comparison is on synthetic documents
+only and will be repeated on real documents before it is treated as final. The
+engine sits behind one interface (`ocr_center/engines/__init__.py:OCREngine`),
+so swapping or adding an engine is a single module.
+
+## REST API
+
+Full reference: [docs/api.md](docs/api.md). Interactive schema at
+`http://localhost:8000/docs` when the service is running.
+
+```bash
+# Upload (returns 202 with the document id; OCR runs in the background)
+curl -F file=@invoice.pdf http://localhost:8000/api/documents
+
+# Poll status, then fetch results
+curl http://localhost:8000/api/documents/<id>/status
+curl http://localhost:8000/api/documents/<id>/result.md
+curl http://localhost:8000/api/documents/<id>/result      # text + markdown + structured JSON
+
+# Search (Thai or English, spacing-insensitive)
+curl "http://localhost:8000/api/documents/search?q=กรุงเทพ"
+```
+
+With authentication enabled, add `-H "Authorization: Bearer <key>"`.
+
+## MCP integration
+
+Seven tools: `document_upload`, `document_status`, `document_get`,
+`document_ocr`, `document_search`, `document_list`, `document_delete`.
+Setup for each client: [docs/mcp.md](docs/mcp.md).
+
+```bash
+# Claude Code, against a running service
+claude mcp add --transport http ocr-center http://localhost:8000/mcp
+```
 
 ## Quick start
 
-### Docker Compose
+**Docker Compose** (recommended):
 
 ```bash
+git clone https://github.com/Ratthabhumi/OCR_Center.git
+cd OCR_Center
 docker compose up -d --build
-open http://localhost:8000          # web UI
-open http://localhost:8000/docs     # OpenAPI / Swagger
+# Web UI:  http://localhost:8000
+# OpenAPI: http://localhost:8000/docs
 ```
 
-Postgres data and stored files live in the `pgdata` and `files` volumes, so
-`docker compose down && docker compose up -d` keeps everything. The port is bound
-to `127.0.0.1` because development mode has no authentication.
+Data lives in the `pgdata` and `files` volumes and survives
+`docker compose down` / `up`. The port is bound to `127.0.0.1` because the
+default configuration has no authentication.
 
-### Without Docker (Ubuntu/Debian)
+**Without Docker** (Ubuntu / Debian):
 
 ```bash
 sudo apt-get install tesseract-ocr tesseract-ocr-tha tesseract-ocr-eng
@@ -33,171 +172,122 @@ export OCR_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ocr_center
 ocr-center --port 8000
 ```
 
-Configuration is by environment variables (see [.env.example](.env.example)).
+## Configuration
 
-## How it works
+Environment variables (prefix `OCR_`), also read from `.env`. Template:
+[.env.example](.env.example).
 
-```
-upload ─► validate (magic bytes, size, language) ─► SHA-256 ─► store original ─► row 'uploaded'
-                                                                                     │
-background worker (Postgres queue, SKIP LOCKED) ◄────────────────────────────────────┘
-   per page: PDF text layer OK? ── yes ─► use it
-                                └─ no ──► render 300 dpi ─► denoise/upscale if needed ─► Tesseract tha+eng
-   ─► text + Markdown + JSON (pages, blocks, lines, confidence, boxes, warnings) ─► 'completed' / 'failed'
-```
-
-* **One process**: FastAPI app + in-process worker thread(s) + MCP endpoint. The job
-  queue is the `documents.status` column, so queued jobs survive restarts; jobs that
-  were mid-processing when the process died are requeued on start. Crashes are
-  retried up to `OCR_MAX_ATTEMPTS`; corrupt files fail at once. The original file is
-  never modified.
-* **Large PDFs**: pages are rendered and OCR'd one at a time. A 40-page scan ran with
-  a 152 MB peak RSS. Limits: `OCR_MAX_UPLOAD_MB` (50), `OCR_MAX_PAGES` (300).
-* **Search**: PostgreSQL `pg_trgm` substring search over text with whitespace
-  removed. Thai has no spaces between words and OCR inserts them inconsistently,
-  so `to_tsvector` full-text search does not work for Thai; trigram substring
-  search does. No vector database.
-* **Storage**: originals under `OCR_DATA_DIR/files/<tenant>/<document id>/`. The
-  `Storage` protocol in `ocr_center/storage.py` is the seam for S3-compatible storage.
-
-## OCR engine choice
-
-**Tesseract 5 (`tha+eng`)**, plus the PDF's own text layer when it is usable, plus
-**OCRmyPDF** to build searchable PDFs on request.
-
-* Thai quality on our test set (noisy rotated scan, low-res photo, clean render,
-  scanned PDF): character error rate 0–3.3 %, mean confidence 90–95. Fixes we
-  added on top: Thai text is taken from Tesseract's text renderer (its TSV output
-  splits Thai into glyph clusters), SARA AM is re-composed (`ํา` → `ำ`), noisy
-  scans get a median filter and small images are upscaled (CER on the noisy scan
-  went from 10.6 % to 0 %).
-* Many Thai PDFs have a corrupted text layer (marks re-ordered, private-use
-  glyphs). We detect that per page and OCR the page instead, with a warning.
-* PaddleOCR was measured on the same synthetic Thai invoices (PP-OCRv5 Thai
-  recognition model, CPU, MKLDNN off, input capped at 1280 px to fit memory):
-  CER 63-70 % against Tesseract's 0-3 %, and 4-8 s per page against ~1 s. Thai
-  came out as mostly Latin-looking garbage. The cap and CPU-only setup may have
-  hurt it, so this is a measurement of this setup on synthetic documents, not a
-  verdict on PaddleOCR; re-test on real documents before revisiting. It also
-  needs Paddle 3.3 with MKLDNN disabled (oneDNN crashes) and a large dependency
-  tree. Docling was not evaluated. The engine is behind
-  `ocr_center/engines/__init__.py:OCREngine`, so another engine is one module.
-* Not supported yet: table structure recognition (tables come out as aligned text
-  lines), handwriting.
-
-## REST API
-
-All endpoints take `Authorization: Bearer <key>` (or `X-API-Key`) unless running
-in development mode. Errors are `{"error": {"code", "message"}}` with the usual
-HTTP status codes. Full schema at `/docs`.
-
-| Method | Path | |
+| Variable | Default | Purpose |
 |---|---|---|
-| POST | `/api/documents` | multipart `file`, optional `language` (default `tha+eng`). 202 + metadata |
-| GET | `/api/documents` | list (`limit`, `offset`) |
-| GET | `/api/documents/search?q=` | search text and filenames |
-| GET | `/api/documents/{id}` | metadata (filename, type, size, SHA-256, status, engine, pages, timestamps, warnings) |
-| GET | `/api/documents/{id}/status` | processing status |
-| GET | `/api/documents/{id}/result` | `text`, `markdown`, `result` (structured JSON) |
-| GET | `/api/documents/{id}/result.md`, `/result.txt` | Markdown / plain text |
-| GET | `/api/documents/{id}/original` | the original file, byte-for-byte |
-| GET | `/api/documents/{id}/searchable.pdf` | PDF with OCR text layer (OCRmyPDF, cached) |
-| POST | `/api/documents/{id}/reprocess` | queue OCR again (optionally another `language`) |
-| DELETE | `/api/documents/{id}` | delete metadata, result and files |
-| GET | `/health` | engine, languages, auth mode |
+| `OCR_DATABASE_URL` | `postgresql://postgres@127.0.0.1:5432/ocr_center` | PostgreSQL connection |
+| `OCR_DATA_DIR` | `./data` | Where originals and generated files are stored |
+| `OCR_API_KEYS` | empty | `key:tenant` pairs, comma-separated. Empty = development mode, no auth |
+| `OCR_ALLOWED_HOSTS` | empty | Host names allowed to call `/mcp` (DNS-rebinding protection) |
+| `OCR_WORKERS` | `1` | OCR worker threads |
+| `OCR_MAX_UPLOAD_MB` | `50` | Upload size limit |
+| `OCR_MAX_PAGES` | `300` | Page limit per document |
+| `OCR_DEFAULT_LANGUAGE` | `tha+eng` | Tesseract language string |
+| `OCR_MAX_ATTEMPTS` | `3` | Retries for a crashed job |
+| `OCR_TESSDATA_DIR` | unset | Optional directory with `tessdata_best` models |
+
+## Testing and verification
 
 ```bash
-curl -F file=@invoice.pdf http://localhost:8000/api/documents
-curl http://localhost:8000/api/documents/<id>/result.md
+pytest -q                        # 17 tests against real PostgreSQL and real Tesseract
+python scripts/verify_e2e.py     # starts the service, runs 24 runtime checks, writes docs/VERIFICATION.md
 ```
 
-## MCP
+CI runs both on every push, plus a Docker Compose build, upload, OCR and
+restart-persistence smoke test.
 
-Tools: `document_upload`, `document_get`, `document_ocr` (text / markdown / json),
-`document_search`, `document_status`, `document_list`, `document_delete`.
+The last verification run ([docs/VERIFICATION.md](docs/VERIFICATION.md)) passed
+all 24 checks, including Thai/English extraction, a 40-page scanned PDF, crash
+and restart recovery, MCP over HTTP and stdio, and tenant isolation over REST
+and MCP.
 
-**Streamable HTTP** (served by the main app at `/mcp`):
+**Evidence scope:** these results are on **synthetic** documents generated by
+`scripts/make_samples.py` (real Thai fonts, then rotated, blurred and degraded).
+They show the pipeline works end to end. They do not measure accuracy on real
+customer documents.
 
-```bash
-claude mcp add --transport http ocr-center http://localhost:8000/mcp
-# with auth enabled:
-claude mcp add --transport http ocr-center http://localhost:8000/mcp --header "Authorization: Bearer <key>"
-```
+## Security model
 
-Cursor / other clients: add a remote MCP server with URL `http://localhost:8000/mcp`
-and, when auth is on, the `Authorization` header. Over HTTP, files are sent as
-`content_base64`. To serve `/mcp` under a public host name, list it in
-`OCR_ALLOWED_HOSTS` (DNS-rebinding protection).
+- **Authentication:** API keys in `OCR_API_KEYS`, compared in constant time.
+  Accepted as `Authorization: Bearer` or `X-API-Key`, on REST and MCP alike.
+- **Tenant isolation:** each key maps to one tenant. Tenant ID is applied in
+  every SQL query and in the storage path. Tested over REST and MCP.
+- **Uploads:** type detected from file content, size and page limits enforced,
+  originals never modified or executed.
+- **Development mode:** with no keys set there is no authentication, so Docker
+  Compose binds to localhost only.
 
-**stdio** (the client launches the process; same database and files):
+Not yet in place: rate limiting, HTTPS termination config, user accounts / OAuth,
+backup and restore procedure, monitoring. See [SECURITY.md](SECURITY.md) for the
+full list and how to report a vulnerability.
 
-```bash
-claude mcp add --transport stdio \
-  --env OCR_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ocr_center \
-  --env OCR_DATA_DIR=/path/to/OCR_Center/data \
-  ocr-center -- /path/to/OCR_Center/.venv/bin/ocr-center-mcp
-```
+## Known limitations
 
-Over stdio `document_upload` also accepts a local `path`. Set `OCR_MCP_WORKER=0`
-if the web app is running too (its worker will process the uploads).
+- Accuracy on real Thai and English business documents has **not** been
+  published yet; current figures are from synthetic documents.
+- Tables come out as aligned text lines; table structure extraction is not built.
+- No human-correction workflow yet: results are machine output only.
+- Handwriting is not supported.
+- Not hardened for public internet exposure (see [Security model](#security-model)).
+- ChatGPT connectors need a public HTTPS MCP endpoint with OAuth, which is not built.
 
-ChatGPT connectors need a public HTTPS MCP URL and OAuth; that is not built yet
-(see below).
+## Roadmap
 
-## Auth and tenants
+| Milestone | Scope | State |
+|---|---|---|
+| MVP | Upload, OCR, retrieve, search, REST, MCP, tenant isolation, Docker Compose | Done |
+| Real-data validation | Benchmark on 30–50 real Thai/English pages with manual ground truth | In progress |
+| Release 1 | Human correction stored separately from machine output, table extraction | Planned |
+| Local production | Install and run on a real workstation, restart and backup drills | Planned |
+| Public release | User accounts, HTTPS, rate limits, backups, monitoring | Planned |
+| Commercial | Subscription or usage-based billing | After real users |
 
-`OCR_API_KEYS="key1:tenantA,key2:tenantB"` turns on API-key auth. Every query is
-filtered by the caller's tenant in SQL and files are stored per tenant; another
-tenant's document IDs return 404 (tested over REST and MCP). With no keys set the
-service runs in **development mode**: no auth, one tenant `dev`. Do not expose it.
+Changes by version: [CHANGELOG.md](CHANGELOG.md).
 
-## Tests and verification
-
-```bash
-pytest -q                          # 17 tests, real PostgreSQL + real Tesseract
-python scripts/verify_e2e.py       # starts the real service, writes docs/VERIFICATION.md
-python scripts/make_samples.py     # regenerates samples/ (needs fonts-thai-tlwg)
-```
-
-Both run in CI (`.github/workflows/ci.yml`), plus a Docker Compose smoke test.
-The tests need a PostgreSQL reachable at `OCR_TEST_ADMIN_URL`
-(default `postgresql://postgres@127.0.0.1:5432/postgres`).
-
-The sample documents are **synthetic** (rendered with Thai fonts, then degraded).
-They are not a substitute for real scans: accuracy on real customer documents has
-not been measured yet.
-
-## What is not done
-
-Before calling Release 1 complete:
-
-* Measure accuracy on a set of real Thai documents (invoices, ID-style forms,
-  government letters, phone photos) and re-check PaddleOCR against Tesseract on them.
-* Table structure extraction.
-* Docker image built and smoke-tested only in CI, not on a developer machine yet.
-
-Before a public release (Milestone C):
-
-* User accounts / OAuth (needed for ChatGPT connectors); key management instead of
-  keys in an environment variable; per-tenant rate limits and quotas.
-* HTTPS termination and deployment config (reverse proxy), secrets management.
-* Monitoring/metrics, structured logs, alerting.
-* Backup and restore procedure for PostgreSQL and the file volume (tested).
-* Virus scanning of uploads; retention policy.
-* Licence review of the dependency tree (key ones: Tesseract Apache-2.0,
-  OCRmyPDF MPL-2.0, PDFium BSD, psycopg LGPL-3.0, FastAPI MIT, MCP SDK MIT).
-
-## Layout
+## Repository layout
 
 ```
 ocr_center/
   api.py            FastAPI app: REST, web UI, /mcp mount
-  service.py        all business logic (tenant-scoped)
+  service.py        business logic, tenant-scoped
   pipeline.py       per-page text-layer check, preprocessing, OCR, Markdown/JSON
   engines/          OCR engine adapters (tesseract.py)
   worker.py         background worker on the Postgres queue
-  mcp_server.py     MCP tools (wrappers over service.py) + stdio entry point
+  mcp_server.py     MCP tools + stdio entry point
   storage.py        file storage (local; S3 seam)
   schema.sql        database schema
   static/index.html web UI
+docs/               architecture, API, MCP, verification evidence, diagrams, screenshots
+scripts/            sample generation and end-to-end verification
+tests/              pytest suite
+samples/            synthetic test documents
 ```
+
+## Project ownership and credits
+
+**Ratthabhumi Peansukmanee** ([@Ratthabhumi](https://github.com/Ratthabhumi)):
+project owner, product lead and software engineering lead. Owns the product
+direction, architecture decisions, engine selection criteria, acceptance
+criteria and verification standards.
+
+**Development approach.** OCR_Center is built with AI-assisted development.
+Much of the implementation was written by Claude (Anthropic) under the owner's
+direction, which is why Claude appears in the commit history and contributor
+list. Product scope, technical trade-offs and what counts as "done" are the
+owner's decisions; every claim in this README is backed by a test or a
+recorded verification run.
+
+Open-source components: Tesseract (Apache-2.0), OCRmyPDF (MPL-2.0), PDFium
+(BSD), FastAPI (MIT), MCP Python SDK (MIT), psycopg (LGPL-3.0), PostgreSQL
+(PostgreSQL License).
+
+## License
+
+Copyright © 2026 Ratthabhumi Peansukmanee. All rights reserved.
+
+The source is visible for evaluation. No license to use, copy, modify or
+distribute it is granted.
