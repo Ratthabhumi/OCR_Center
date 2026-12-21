@@ -22,6 +22,8 @@ IMAGE_MIMES = {"image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp
 LOW_CONFIDENCE = 60.0
 NOISE_THRESHOLD = 3.5  # mean |img - median3(img)|; scanned speckle noise scores >5
 MIN_OCR_WIDTH = 1600  # upscale small images (phone screenshots, low-dpi scans)
+AUTO_INVERT = False  # tested on the RawData screenshots: no gain (line CER 0.149 vs 0.147), so off by default
+DARK_MEAN = 110  # mean grey level below which a page is treated as dark-mode
 MAX_RENDER_PIXELS = 60_000_000
 
 
@@ -60,6 +62,9 @@ def sniff_mime(head: bytes) -> str | None:
 def preprocess(img: Image.Image) -> tuple[Image.Image, list[str]]:
     steps: list[str] = []
     img = ImageOps.exif_transpose(img).convert("L")
+    if AUTO_INVERT and ImageStat.Stat(img).mean[0] < DARK_MEAN:
+        img = ImageOps.invert(img)
+        steps.append("invert_dark")
     if img.width < MIN_OCR_WIDTH:
         factor = 2 if img.width * 2 >= MIN_OCR_WIDTH else 3
         img = img.resize((img.width * factor, img.height * factor), Image.LANCZOS)
