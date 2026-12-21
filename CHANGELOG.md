@@ -6,6 +6,10 @@ No version has been released yet; the package version is `0.1.0` (pre-release).
 ## [Unreleased]
 
 ### Added
+- Real-data benchmark harness and report (`scripts/benchmark.py`, `docs/benchmark.md`), security notes (`docs/security.md`).
+- `auto` language selection (default), one retry on a 2x upscale for empty or low-confidence pages.
+- Human corrections stored separately from machine output, labels `OCR_DERIVED` / `HUMAN_VERIFIED` / `NEEDS_SOURCE_VERIFICATION`, correction editor in the web UI.
+- Document quality status and warnings, per-tenant rate limit, batch intake CLI (`scripts/ocr_intake.py`).
 - Repository presentation: product README, architecture and workflow diagrams,
   application screenshots, `docs/architecture.md`, `docs/api.md`, `docs/mcp.md`,
   `SECURITY.md`, issue and pull request templates, Dependabot and CodeQL.
