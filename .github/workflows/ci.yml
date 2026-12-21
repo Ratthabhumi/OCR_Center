@@ -22,7 +22,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: System packages (Tesseract Thai/English, Thai fonts for sample generation)
         run: |
           sudo apt-get update
@@ -44,7 +44,7 @@ jobs:
   docker:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and start with Docker Compose
         run: docker compose up -d --build
       - name: Smoke test the running containers
