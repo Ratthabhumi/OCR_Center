@@ -1,0 +1,14 @@
+from .config import Settings
+from .db import apply_schema, create_pool
+from .engines import get_engine
+from .service import DocumentService
+from .storage import LocalStorage
+
+
+def build_service(settings: Settings) -> DocumentService:
+    settings.key_to_tenant  # validate OCR_API_KEYS early
+    pool = create_pool(settings)
+    apply_schema(pool)
+    engine = get_engine("tesseract", tessdata_dir=settings.tessdata_dir, timeout_s=settings.ocr_timeout_s)
+    storage = LocalStorage(settings.data_dir / "files")
+    return DocumentService(pool, storage, settings, engine)
