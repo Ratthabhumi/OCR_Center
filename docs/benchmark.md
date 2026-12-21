@@ -18,3 +18,14 @@ Line CER = edit distance of each ground-truth line against its best-aligned OCR 
 **Decision.** Keep Tesseract with the current preprocessing; psm 3 beat psm 11, and dark-page inversion gave no gain so it is left off (`AUTO_INVERT=False`). No other engine was retested; PaddleOCR's earlier result is synthetic-only.
 
 **Not measured:** table extraction (no table model exists; the one Thai table page comes out as separate text blocks), bounding-box accuracy (no box ground truth), non-screenshot documents.
+
+## Language selection (`language=auto`, now the default)
+
+For each image the pipeline runs `tha+eng`; if fewer than 5% of the letters are Thai it also runs `eng` and keeps the more confident result (OSD is not used). The language and rationale are stored per page in the result JSON; an explicit `language` overrides it.
+
+| Run (same 30 pages, same settings) | Line CER | Thai-line CER |
+|---|---|---|
+| fixed `tha+eng` | 0.149 | 0.120 |
+| `auto` | 0.148 | 0.120 |
+
+No regression and no measurable gain on this set (it has few English-only text-heavy pages). The owner's slide set (Dataset B, 113 photos) was not available to me, so the claimed benefit on English slides is unmeasured here. A low-confidence/empty page gets one 2x-upscale retry and keeps it only if clearly better; the harness `--invert` option (default off) showed no gain.
