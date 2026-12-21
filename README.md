@@ -73,12 +73,15 @@ background worker (Postgres queue, SKIP LOCKED) ◄─────────�
   went from 10.6 % to 0 %).
 * Many Thai PDFs have a corrupted text layer (marks re-ordered, private-use
   glyphs). We detect that per page and OCR the page instead, with a warning.
-* Why not PaddleOCR or Docling now: both pull large ML runtimes and download model
-  weights from Hugging Face / Baidu at runtime; that is heavier to deploy and the
-  hosts were not reachable from the build sandbox, so they could not be measured on
-  Thai. The engine is behind `ocr_center/engines/__init__.py:OCREngine`; adding
-  PaddleOCR is one module, and should be done only if it measurably beats Tesseract
-  on real customer documents.
+* PaddleOCR was measured on the same synthetic Thai invoices (PP-OCRv5 Thai
+  recognition model, CPU, MKLDNN off, input capped at 1280 px to fit memory):
+  CER 63-70 % against Tesseract's 0-3 %, and 4-8 s per page against ~1 s. Thai
+  came out as mostly Latin-looking garbage. The cap and CPU-only setup may have
+  hurt it, so this is a measurement of this setup on synthetic documents, not a
+  verdict on PaddleOCR; re-test on real documents before revisiting. It also
+  needs Paddle 3.3 with MKLDNN disabled (oneDNN crashes) and a large dependency
+  tree. Docling was not evaluated. The engine is behind
+  `ocr_center/engines/__init__.py:OCREngine`, so another engine is one module.
 * Not supported yet: table structure recognition (tables come out as aligned text
   lines), handwriting.
 
@@ -169,7 +172,7 @@ not been measured yet.
 Before calling Release 1 complete:
 
 * Measure accuracy on a set of real Thai documents (invoices, ID-style forms,
-  government letters, phone photos) and decide on PaddleOCR based on that.
+  government letters, phone photos) and re-check PaddleOCR against Tesseract on them.
 * Table structure extraction.
 * Docker image built and smoke-tested only in CI, not on a developer machine yet.
 
