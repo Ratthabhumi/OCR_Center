@@ -37,10 +37,12 @@ layer is corrupted; those problems are handled explicitly. Business documents
 (invoices, receipts, forms, contracts) are one supported input type, not the
 product's focus.
 
-> **Status:** MVP implemented and verified end to end on synthetic test files.
-> Accuracy on real-world images is being measured; benchmark results will be
-> published in `docs/benchmark.md` when that work is merged.
-> Not ready for public deployment. See [Known limitations](#known-limitations).
+> **Status:** working software for private use. I have tested it end to end on
+> synthetic files, measured OCR on 30 real phone screenshots
+> ([docs/benchmark.md](docs/benchmark.md)), and run it in Docker Compose on my own
+> machine. It is **not** ready for public deployment: HTTPS, key management, a
+> tested backup and restore, and monitoring are still missing
+> (see [Security model](#security-model) and [Known limitations](#known-limitations)).
 
 ## Contents
 
@@ -79,7 +81,12 @@ end-to-end verification run.
 | Thai + English OCR | Tesseract 5 `tha+eng`, with Thai-specific fixes (SARA AM recomposition, text taken from the text renderer because TSV splits Thai glyph clusters) |
 | Image and PDF input | JPG/JPEG, PNG, WEBP, TIFF, BMP and PDF (digital or scanned); type checked by magic bytes, not extension |
 | Text layer reuse | Digital PDFs use their own text layer; corrupted Thai text layers are detected per page and re-OCR'd with a warning |
-| Image preprocessing | Median denoise for noisy scans, upscaling for low-resolution photos |
+| Image preprocessing | Median denoise for noisy scans, upscaling for low-resolution photos. If a page comes back empty or with very low confidence it is retried once on a 2x upscale, and the retry is kept only if it is better (recorded as a warning). Not built: deskew, perspective correction, screen cropping |
+| Language selection | `auto` is the default: each image is read as `tha+eng`, and if almost no Thai letters are found it is also read as `eng` and the better result is kept. The language and the reason are stored per page and shown in the UI. A fixed language can still be chosen per upload |
+| Quality status | Each document ends as `completed`, `completed_no_text`, `completed_with_warnings` or `failed`, with warnings (low confidence, empty page, retry, corrupted text layer) shown in the UI and API |
+| Human corrections | A person can correct the text of any page in the web UI or over REST. The correction is stored in its own table; machine output is never overwritten. Pages are labelled `OCR_DERIVED`, `HUMAN_VERIFIED` or `NEEDS_SOURCE_VERIFICATION`, corrections are searchable and survive restarts |
+| Batch intake | `scripts/ocr_intake.py SOURCE --out DIR` scans a folder, validates images, hashes them, submits through the REST API only, and writes a manifest, index, quality report, combined text and per-file Markdown |
+| Rate limiting | Per-tenant request limit (default 240 per minute, `OCR_RATE_LIMIT_PER_MIN`), answered with HTTP 429 |
 | Outputs | Plain text, Markdown, structured JSON (pages → blocks → lines, bounding boxes and confidence for OCR pages), searchable PDF via OCRmyPDF |
 | Original traceability | Original stored unchanged, SHA-256 recorded and echoed in the JSON result |
 | Search | Whitespace-insensitive substring search over Thai and English with PostgreSQL `pg_trgm` |
@@ -116,12 +123,41 @@ Celery or message broker to operate. Details and design trade-offs:
 
 <p align="center"><img src="docs/assets/ocr-workflow.svg" alt="OCR processing workflow" width="860"></p>
 
-**Engine decision.** Tesseract 5 is the current engine. On the synthetic Thai
+**Engine decision.** Tesseract 5 stays as the engine. On the synthetic Thai
 test set it reached 0–3.3 % character error rate; PaddleOCR (PP-OCRv5 Thai, CPU)
-measured 63–70 % in the same setup. That comparison is on synthetic documents
-only and will be repeated on real documents before it is treated as final. The
-engine sits behind one interface (`ocr_center/engines/__init__.py:OCREngine`),
-so swapping or adding an engine is a single module.
+measured 63–70 % in the same setup. On real screenshots I did not find a reason
+to switch (next section). The engine sits behind one interface
+(`ocr_center/engines/__init__.py:OCREngine`), so swapping or adding an engine is
+a single module.
+
+## What the real-data benchmark showed
+
+Two image sets are kept strictly separate. Neither is in this repository.
+
+**Dataset A, phone screenshots (RawData).** I surveyed 985 screenshots (social
+posts, charts, infographics, video frames) and transcribed the main text of 30
+representative pages by hand to make a ground truth. That ground truth is mine,
+**not verified by the owner**, and it covers the main text only. Results with
+Tesseract 5.3.0 on CPU ([full table](docs/benchmark.md)):
+
+| Run | Line error rate | Thai-line error rate |
+|---|---|---|
+| Fixed `tha+eng` | 0.149 | 0.120 |
+| `auto` language (now default) | 0.148 | 0.120 |
+
+Best pages (clean Thai cards) were under 0.05; the worst (tiny text in charts
+and video overlays) were 0.3 to 0.76. `auto` caused no regression and no
+measurable gain on this set. Inverting dark pages, a different page-segmentation
+mode and skipping the upscale did not help, so they are not used. Median time
+was about 5 seconds a page.
+
+**Dataset B, 113 photographed slides (Quant101).** I only ran OCR on these and
+have no ground truth, so there is **no accuracy figure** for them. Findings from
+the run: 96 images produced text and 17 produced none, about 27,243 characters,
+median confidence about 84 (9 images below 60). Confidence is not accuracy: one
+slide read "$4" where the image says "$1" at confidence 84. Formulas, charts and
+small numbers are the weak spots. The OCR output stays on my machine, along with
+a partial topic summary in which every claim is labelled by how reliable it is.
 
 ## REST API
 
@@ -142,6 +178,30 @@ curl "http://localhost:8000/api/documents/search?q=กรุงเทพ"
 ```
 
 With authentication enabled, add `-H "Authorization: Bearer <key>"`.
+
+### Corrections
+
+```bash
+curl -X PUT http://localhost:8000/api/documents/<id>/pages/1/correction \
+  -H "Content-Type: application/json" \
+  -d '{"text": "corrected text", "status": "HUMAN_VERIFIED"}'
+curl -X DELETE http://localhost:8000/api/documents/<id>/pages/1/correction   # back to OCR text
+```
+
+`/result` returns both the machine text and the correction for each page.
+
+### Folders of images
+
+```bash
+python scripts/ocr_intake.py /path/to/images --out /path/outside/the/images \
+    --url http://localhost:8000
+```
+
+Exact duplicates are OCR'd once but still listed in `manifest.json`; files it
+cannot use (unsupported extension, unreadable image) are listed as skipped
+rather than dropped. Output goes outside the
+source folder; keep it out of Git if the images are private. It does not write a
+knowledge summary (there is no reliable summariser in the pipeline).
 
 ## MCP integration
 
@@ -194,29 +254,33 @@ Environment variables (prefix `OCR_`), also read from `.env`. Template:
 | `OCR_WORKERS` | `1` | OCR worker threads |
 | `OCR_MAX_UPLOAD_MB` | `50` | Upload size limit |
 | `OCR_MAX_PAGES` | `300` | Page limit per document |
-| `OCR_DEFAULT_LANGUAGE` | `tha+eng` | Tesseract language string |
+| `OCR_DEFAULT_LANGUAGE` | `auto` | `auto`, `eng`, or a Tesseract string such as `tha+eng` |
+| `OCR_RATE_LIMIT_PER_MIN` | `240` | Requests per minute per tenant, `0` turns it off |
 | `OCR_MAX_ATTEMPTS` | `3` | Retries for a crashed job |
 | `OCR_TESSDATA_DIR` | unset | Optional directory with `tessdata_best` models |
 
 ## Testing and verification
 
 ```bash
-pytest -q                        # 17 tests against real PostgreSQL and real Tesseract
+pytest -q                        # 19 tests against real PostgreSQL and real Tesseract
 python scripts/verify_e2e.py     # starts the service, runs 24 runtime checks, writes docs/VERIFICATION.md
 ```
 
 CI runs both on every push, plus a Docker Compose build, upload, OCR and
 restart-persistence smoke test.
 
-The last verification run ([docs/VERIFICATION.md](docs/VERIFICATION.md)) passed
+The last full verification run ([docs/VERIFICATION.md](docs/VERIFICATION.md)) passed
 all 24 checks, including Thai/English extraction, a 40-page scanned PDF, crash
 and restart recovery, MCP over HTTP and stdio, and tenant isolation over REST
-and MCP.
+and MCP. After adding corrections, quality status and the batch CLI I re-ran the
+pytest suite (19 passed) and, on Docker Compose, uploads, the intake CLI, a
+correction that survived an app restart, and MCP search; I did not re-run the
+24-check script.
 
-**Evidence scope:** these results are on **synthetic** documents generated by
-`scripts/make_samples.py` (real Thai fonts, then rotated, blurred and degraded).
-They show the pipeline works end to end. They do not measure accuracy on real
-customer documents.
+**Evidence scope:** the pytest and 24-check results are on **synthetic**
+documents generated by `scripts/make_samples.py` (real Thai fonts, then rotated,
+blurred and degraded). They show the pipeline works end to end. Real-image
+accuracy is only what the screenshot benchmark above measured.
 
 ## Security model
 
@@ -229,20 +293,26 @@ customer documents.
 - **Development mode:** with no keys set there is no authentication, so Docker
   Compose binds to localhost only.
 
-Not yet in place: rate limiting, HTTPS termination config, user accounts / OAuth,
-backup and restore procedure, monitoring. See [SECURITY.md](SECURITY.md) for the
-full list and how to report a vulnerability.
+- **Rate limiting:** per-tenant, in memory (so per process, not shared between replicas).
+
+Not yet in place: HTTPS termination config, user accounts / OAuth and key
+rotation, a tested backup and restore procedure, monitoring, malware scanning and
+a retention policy. **Use it privately only.** See [SECURITY.md](SECURITY.md) and
+[docs/security.md](docs/security.md) for what I verified and what is open.
 
 ## Known limitations
 
-- Real-world accuracy is not published in this README yet. The verification
-  figures here are from synthetic files; screenshot and slide-photo benchmarks
-  measure image OCR only and must not be read as accuracy for other document types.
+- Real-world accuracy is measured only on 30 screenshots with my own ground
+  truth. Nothing is measured for invoices, forms, scans of paper or the slide
+  photos, so do not read the screenshot numbers as accuracy for other document types.
 - Small text, dense or dark-background screenshots, angled photos of screens,
   mathematical formulas and charts are known weak spots for Tesseract.
 - OCR confidence is Tesseract's own score, not a measure of correctness.
 - Tables come out as aligned text lines; table structure extraction is not built.
-- No human-correction workflow yet: results are machine output only.
+- No deskew, perspective correction or screen cropping; no near-duplicate
+  detection (exact duplicates are found by hash only).
+- Corrections are per page of text, not per line or box.
+- There is no summariser, so batch output has no knowledge summary.
 - Handwriting is not supported.
 - Not hardened for public internet exposure (see [Security model](#security-model)).
 - ChatGPT connectors need a public HTTPS MCP endpoint with OAuth, which is not built.
@@ -252,9 +322,9 @@ full list and how to report a vulnerability.
 | Milestone | Scope | State |
 |---|---|---|
 | MVP | Upload, OCR, retrieve, search, REST, MCP, tenant isolation, Docker Compose | Done |
-| Real-image validation | Benchmark on real screenshots and photographed slides; per-image language selection and preprocessing | In progress |
-| Batch intake | CLI that submits folders of images/PDFs through the REST API and writes a quality report | Planned |
-| Release 1 | Human correction stored separately from machine output, table extraction | Planned |
+| Real-image validation | Benchmark on real screenshots; per-image language selection; retry pass | Done for screenshots; slide photos have no ground truth; deskew and cropping not built |
+| Batch intake | CLI that submits folders through the REST API and writes manifest and quality report | Done |
+| Release 1 | Human correction stored separately from machine output | Done. Table extraction: planned |
 | Local production | Install and run on a real workstation, restart and backup drills | Planned |
 | Public release | User accounts, HTTPS, rate limits, backups, monitoring | Planned |
 | Commercial | Subscription or usage-based billing | After real users |
@@ -267,7 +337,7 @@ Changes by version: [CHANGELOG.md](CHANGELOG.md).
 ocr_center/
   api.py            FastAPI app: REST, web UI, /mcp mount
   service.py        business logic, tenant-scoped
-  pipeline.py       per-page text-layer check, preprocessing, OCR, Markdown/JSON
+  pipeline.py       per-page text-layer check, preprocessing, language choice, OCR, retry, Markdown/JSON
   engines/          OCR engine adapters (tesseract.py)
   worker.py         background worker on the Postgres queue
   mcp_server.py     MCP tools + stdio entry point
@@ -275,7 +345,7 @@ ocr_center/
   schema.sql        database schema
   static/index.html web UI
 docs/               architecture, API, MCP, verification evidence, diagrams, screenshots
-scripts/            sample generation and end-to-end verification
+scripts/            sample generation, end-to-end verification, benchmark harness, batch intake CLI
 tests/              pytest suite
 samples/            synthetic test documents
 ```
