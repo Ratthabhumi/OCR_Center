@@ -1,0 +1,291 @@
+"""Application services. REST, MCP and the web UI all go through this module.
+
+Every read and write takes a `tenant` and filters on it in SQL, so one tenant
+can never see or touch another tenant's documents.
+"""
+
+import hashlib
+import logging
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import uuid
+from pathlib import Path
+from typing import BinaryIO
+
+from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
+
+from .config import Settings
+from .engines import OCREngine
+from .pipeline import IMAGE_MIMES, PDF_MIME, ProcessingError, process_file, sniff_mime
+from .storage import Storage
+
+log = logging.getLogger(__name__)
+
+EXT = {PDF_MIME: ".pdf", "image/png": ".png", "image/jpeg": ".jpg", "image/tiff": ".tif", "image/webp": ".webp", "image/bmp": ".bmp"}
+LANG_RE = re.compile(r"^[a-z_]{3,10}(\+[a-z_]{3,10}){0,3}$")
+DOC_COLUMNS = (
+    "id, filename, mime_type, size_bytes, sha256, language, status, engine, engine_version,"
+    " page_count, attempts, error, warnings, created_at, started_at, completed_at"
+)
+
+
+class ServiceError(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def not_found() -> ServiceError:
+    return ServiceError(404, "not_found", "document not found")
+
+
+class DocumentService:
+    def __init__(self, pool: ConnectionPool, storage: Storage, settings: Settings, engine: OCREngine):
+        self.pool = pool
+        self.storage = storage
+        self.settings = settings
+        self.engine = engine
+        self.work_available = threading.Event()
+        self._pdf_locks: dict[str, threading.Lock] = {}
+        self._pdf_locks_guard = threading.Lock()
+        self._languages = set(engine.available_languages()) if hasattr(engine, "available_languages") else None
+
+    # ---------------------------------------------------------------- upload
+    def upload(self, tenant: str, filename: str, stream: BinaryIO, language: str | None = None) -> dict:
+        language = (language or self.settings.default_language).strip()
+        self._check_language(language)
+        filename = (Path(filename or "upload").name or "upload")[:255]
+        limit = self.settings.max_upload_bytes
+        sha = hashlib.sha256()
+        size = 0
+        with tempfile.NamedTemporaryFile(prefix="upload-", delete=True) as tmp:
+            head = b""
+            while chunk := stream.read(1024 * 1024):
+                if not head:
+                    head = chunk[:16]
+                size += len(chunk)
+                if size > limit:
+                    raise ServiceError(413, "file_too_large", f"file exceeds {self.settings.max_upload_mb} MB")
+                sha.update(chunk)
+                tmp.write(chunk)
+            tmp.flush()
+            if size == 0:
+                raise ServiceError(400, "empty_file", "file is empty")
+            mime = sniff_mime(head)
+            if mime not in IMAGE_MIMES and mime != PDF_MIME:
+                raise ServiceError(415, "unsupported_type", "only PDF, PNG, JPEG, TIFF, WEBP and BMP files are accepted")
+            doc_id = uuid.uuid4()
+            key = f"{tenant}/{doc_id}/original{EXT[mime]}"
+            self.storage.put_file(key, Path(tmp.name))
+        try:
+            with self.pool.connection() as conn:
+                row = conn.execute(
+                    f"""INSERT INTO documents (id, tenant_id, filename, mime_type, size_bytes, sha256, storage_key, language)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING {DOC_COLUMNS}""",
+                    (doc_id, tenant, filename, mime, size, sha.hexdigest(), key, language),
+                ).fetchone()
+        except Exception:
+            self.storage.delete_prefix(f"{tenant}/{doc_id}")
+            raise
+        self.work_available.set()
+        return _doc_out(row)
+
+    def _check_language(self, language: str) -> None:
+        if not LANG_RE.match(language):
+            raise ServiceError(400, "invalid_language", "language must look like 'tha+eng'")
+        if self._languages is not None:
+            missing = [l for l in language.split("+") if l not in self._languages]
+            if missing:
+                raise ServiceError(400, "invalid_language", f"OCR language(s) not installed: {', '.join(missing)}")
+
+    # ---------------------------------------------------------------- reads
+    def get(self, tenant: str, doc_id: str) -> dict:
+        return _doc_out(self._row(tenant, doc_id))
+
+    def _row(self, tenant: str, doc_id: str, extra: str = "") -> dict:
+        try:
+            uid = uuid.UUID(str(doc_id))
+        except ValueError:
+            raise not_found() from None
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                f"SELECT {DOC_COLUMNS}{extra} FROM documents WHERE tenant_id = %s AND id = %s", (tenant, uid)
+            ).fetchone()
+        if not row:
+            raise not_found()
+        return row
+
+    def get_result(self, tenant: str, doc_id: str) -> dict:
+        doc = self._row(tenant, doc_id)
+        if doc["status"] != "completed":
+            raise ServiceError(409, "not_ready", f"document status is '{doc['status']}'" + (f": {doc['error']}" if doc["error"] else ""))
+        with self.pool.connection() as conn:
+            res = conn.execute("SELECT text, markdown, result FROM results WHERE document_id = %s", (doc["id"],)).fetchone()
+        if not res:
+            raise ServiceError(500, "result_missing", "result row missing for completed document")
+        return {"document": _doc_out(doc), "text": res["text"], "markdown": res["markdown"], "result": res["result"]}
+
+    def original_file(self, tenant: str, doc_id: str) -> tuple[Path, dict]:
+        doc = self._row(tenant, doc_id, ", storage_key")
+        path = self.storage.local_path(doc["storage_key"])
+        if not path.exists():
+            raise ServiceError(410, "file_missing", "original file is missing from storage")
+        return path, _doc_out(doc)
+
+    def list_documents(self, tenant: str, limit: int = 50, offset: int = 0) -> list[dict]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                f"SELECT {DOC_COLUMNS} FROM documents WHERE tenant_id = %s ORDER BY created_at DESC LIMIT %s OFFSET %s",
+                (tenant, min(max(limit, 1), 200), max(offset, 0)),
+            ).fetchall()
+        return [_doc_out(r) for r in rows]
+
+    def search(self, tenant: str, query: str, limit: int = 20) -> list[dict]:
+        compact = re.sub(r"\s+", "", (query or "").lower())
+        if not compact:
+            raise ServiceError(400, "empty_query", "query is empty")
+        like = "%" + compact.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                f"""SELECT {', '.join('d.' + c.strip() for c in DOC_COLUMNS.split(','))}, r.text
+                    FROM documents d LEFT JOIN results r ON r.document_id = d.id
+                    WHERE d.tenant_id = %s
+                      AND (r.search_text LIKE %s OR replace(lower(d.filename), ' ', '') LIKE %s)
+                    ORDER BY d.created_at DESC LIMIT %s""",
+                (tenant, like, like, min(max(limit, 1), 100)),
+            ).fetchall()
+        pattern = re.compile(r"\s*".join(map(re.escape, compact)), re.IGNORECASE)
+        out = []
+        for r in rows:
+            text = r.pop("text") or ""
+            m = pattern.search(text)
+            snippet = text[max(m.start() - 80, 0): m.end() + 80].replace("\n", " ") if m else text[:160].replace("\n", " ")
+            out.append({"document": _doc_out(r), "snippet": snippet})
+        return out
+
+    # ---------------------------------------------------------------- writes
+    def delete(self, tenant: str, doc_id: str) -> None:
+        doc = self._row(tenant, doc_id)
+        with self.pool.connection() as conn:
+            conn.execute("DELETE FROM documents WHERE tenant_id = %s AND id = %s", (tenant, doc["id"]))
+        self.storage.delete_prefix(f"{tenant}/{doc['id']}")
+
+    def reprocess(self, tenant: str, doc_id: str, language: str | None = None) -> dict:
+        doc = self._row(tenant, doc_id)
+        if doc["status"] == "processing":
+            raise ServiceError(409, "busy", "document is being processed")
+        if language:
+            self._check_language(language)
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                f"""UPDATE documents SET status = 'uploaded', attempts = 0, error = NULL, warnings = '[]', completed_at = NULL,
+                        language = COALESCE(%s, language)
+                    WHERE tenant_id = %s AND id = %s RETURNING {DOC_COLUMNS}""",
+                (language, tenant, doc["id"]),
+            ).fetchone()
+        self.storage.delete_prefix(f"{tenant}/{doc['id']}/searchable.pdf")
+        self.work_available.set()
+        return _doc_out(row)
+
+    def searchable_pdf(self, tenant: str, doc_id: str) -> Path:
+        """Build (once) and return a searchable PDF using OCRmyPDF."""
+        doc = self._row(tenant, doc_id, ", storage_key")
+        key = f"{tenant}/{doc['id']}/searchable.pdf"
+        out = self.storage.local_path(key)
+        with self._pdf_locks_guard:
+            lock = self._pdf_locks.setdefault(key, threading.Lock())
+        with lock:
+            if out.exists():
+                return out
+            src = self.storage.local_path(doc["storage_key"])
+            with tempfile.TemporaryDirectory(prefix="ocrmypdf-") as tmp:
+                dst = Path(tmp) / "out.pdf"
+                cmd = [sys.executable, "-m", "ocrmypdf", "-l", doc["language"], "--mode", "skip",
+                       "--output-type", "pdf", "-j", "1", "-q"]
+                if doc["mime_type"] != PDF_MIME:
+                    cmd += ["--image-dpi", "300"]
+                cmd += [str(src), str(dst)]
+                proc = subprocess.run(cmd, capture_output=True, text=True,
+                                      timeout=self.settings.ocr_timeout_s * (doc["page_count"] or 10))
+                if proc.returncode != 0:
+                    log.warning("ocrmypdf failed for %s: %s", doc["id"], proc.stderr[-1000:])
+                    raise ServiceError(422, "searchable_pdf_failed", "could not build a searchable PDF for this file")
+                self.storage.put_file(key, dst)
+        return out
+
+    # ---------------------------------------------------------------- worker side
+    def recover_interrupted(self) -> int:
+        """Requeue jobs left 'processing' by a crash or restart (single-node design)."""
+        with self.pool.connection() as conn:
+            n = conn.execute("UPDATE documents SET status = 'uploaded' WHERE status = 'processing'").rowcount
+        if n:
+            log.warning("requeued %s interrupted document(s)", n)
+            self.work_available.set()
+        return n
+
+    def claim_next(self) -> dict | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """UPDATE documents SET status = 'processing', started_at = now(), attempts = attempts + 1, error = NULL
+                   WHERE id = (SELECT id FROM documents WHERE status = 'uploaded'
+                               ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1)
+                   RETURNING id, tenant_id, storage_key, mime_type, language, attempts, sha256, filename"""
+            ).fetchone()
+
+    def process(self, job: dict) -> None:
+        path = self.storage.local_path(job["storage_key"])
+        try:
+            res = process_file(path, job["mime_type"], job["language"], self.engine,
+                               dpi=self.settings.render_dpi, max_pages=self.settings.max_pages)
+        except ProcessingError as e:
+            self._fail(job, str(e), retry=False)
+            return
+        except Exception as e:  # engine crash, timeout, OOM-ish errors: retry a few times
+            log.exception("processing %s failed", job["id"])
+            self._fail(job, f"{type(e).__name__}: {e}"[:500], retry=job["attempts"] < self.settings.max_attempts)
+            return
+
+        result = {
+            "document_id": str(job["id"]),
+            "source": {"filename": job["filename"], "sha256": job["sha256"].strip(), "mime_type": job["mime_type"]},
+            "engine": {"name": self.engine.name, "version": self.engine.version()},
+            "language": job["language"],
+            "page_count": res.page_count,
+            "warnings": res.warnings,
+            "pages": res.pages,
+        }
+        search_text = re.sub(r"\s+", "", res.text.lower())
+        with self.pool.connection() as conn, conn.transaction():
+            conn.execute(
+                """INSERT INTO results (document_id, text, markdown, result, search_text) VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (document_id) DO UPDATE SET text = EXCLUDED.text, markdown = EXCLUDED.markdown,
+                       result = EXCLUDED.result, search_text = EXCLUDED.search_text, created_at = now()""",
+                (job["id"], res.text, res.markdown, Jsonb(result), search_text),
+            )
+            conn.execute(
+                """UPDATE documents SET status = 'completed', completed_at = now(), engine = %s, engine_version = %s,
+                       page_count = %s, error = NULL, warnings = %s WHERE id = %s""",
+                (self.engine.name, self.engine.version(), res.page_count, Jsonb(res.warnings), job["id"]),
+            )
+
+    def _fail(self, job: dict, message: str, retry: bool) -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                "UPDATE documents SET status = %s, error = %s, completed_at = CASE WHEN %s THEN NULL ELSE now() END WHERE id = %s",
+                ("uploaded" if retry else "failed", message, retry, job["id"]),
+            )
+        if retry:
+            self.work_available.set()
+
+
+def _doc_out(row: dict) -> dict:
+    d = {k: row[k] for k in row if k != "storage_key"}
+    d["id"] = str(row["id"])
+    d["sha256"] = row["sha256"].strip()
+    for k in ("created_at", "started_at", "completed_at"):
+        d[k] = row[k].isoformat() if row.get(k) else None
+    return d
