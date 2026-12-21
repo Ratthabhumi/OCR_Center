@@ -73,6 +73,7 @@
       <div class="row" style="margin-top:8px">
         <label class="meta" for="lang">Language</label>
         <select id="lang">
+          <option value="auto">อัตโนมัติ / Auto</option>
           <option value="tha+eng">ไทย + English</option>
           <option value="tha">ไทย</option>
           <option value="eng">English</option>
@@ -183,7 +184,7 @@ async function select(id, quiet) {
   box.dataset.id = id; box.dataset.status = d.status;
   const base = d.filename.replace(/\.[^.]+$/, "");
   const kv = [["Document ID", d.id], ["Filename", d.filename], ["Type", d.mime_type], ["Size", fmtSize(d.size_bytes)],
-    ["SHA-256", d.sha256], ["Language", d.language], ["Status", badge(d.status)], ["Engine", d.engine ? `${d.engine} ${d.engine_version}` : "–"],
+    ["SHA-256", d.sha256], ["Language", d.language], ["Status", badge(d.status)], ["Quality", d.quality || "–"], ["Engine", d.engine ? `${d.engine} ${d.engine_version}` : "–"],
     ["Pages", d.page_count ?? "–"], ["Attempts", d.attempts], ["Uploaded", fmtTime(d.created_at)], ["Completed", fmtTime(d.completed_at)]];
   const actions = h("div", { class: "row" },
     h("button", { onclick: () => download(`/api/documents/${id}/original`, d.filename, true) }, "Original"),
@@ -205,15 +206,29 @@ async function select(id, quiet) {
     const show = t => {
       tab = t;
       tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
-      if (t === "text") view.replaceChildren(h("pre", { class: "prose" }, r.text || "(no text)"));
+      if (t === "text") view.replaceChildren(h("pre", { class: "prose" }, r.final_text || "(no text)"));
+      else if (t === "correct") view.replaceChildren(...r.pages.map(pg => {
+        const ta = h("textarea", { rows: "10", style: "width:100%;font:14px/1.5 inherit" }); ta.value = pg.final_text;
+        const lab = h("span", { class: "badge " + (pg.label === "OCR_DERIVED" ? "s-processing" : "s-completed") }, pg.label);
+        const msg = h("span", { class: "meta" });
+        const lang = r.result.pages.find(x => x.page === pg.page);
+        return h("div", { class: "pg" },
+          h("div", { class: "row" }, h("strong", {}, "Page " + pg.page), lab, h("span", { class: "meta" }, "language: " + (lang?.language || "?") + " (" + (lang?.language_rationale || "") + ")")),
+          ta,
+          h("div", { class: "row", style: "margin-top:6px" },
+            h("button", { class: "primary", onclick: async () => { await json(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: ta.value, status: "HUMAN_VERIFIED" }) }); msg.textContent = "Saved (HUMAN_VERIFIED). Machine output is kept."; lab.textContent = "HUMAN_VERIFIED"; } }, "Save correction"),
+            h("button", { onclick: async () => { await json(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: ta.value, status: "NEEDS_SOURCE_VERIFICATION" }) }); msg.textContent = "Marked NEEDS_SOURCE_VERIFICATION"; lab.textContent = "NEEDS_SOURCE_VERIFICATION"; } }, "Needs source check"),
+            h("button", { onclick: async () => { await api(`/api/documents/${id}/pages/${pg.page}/correction`, { method: "DELETE" }); ta.value = pg.machine_text; msg.textContent = "Reverted to machine text"; lab.textContent = "OCR_DERIVED"; } }, "Revert to OCR"), msg),
+          h("details", {}, h("summary", { class: "meta" }, "Machine OCR text (never modified)"), h("pre", {}, pg.machine_text)));
+      }));
       else if (t === "markdown") view.replaceChildren(h("pre", {}, r.markdown));
       else if (t === "json") view.replaceChildren(h("pre", {}, JSON.stringify(r.result, null, 2)));
       else view.replaceChildren(...r.result.pages.map(p => h("div", { class: "pg" },
-        h("div", { class: "meta" }, `Page ${p.page} · ${p.source}` + (p.mean_confidence != null ? ` · mean confidence ${p.mean_confidence}` : "") + (p.preprocessing.length ? ` · ${p.preprocessing.join(", ")}` : "")),
+        h("div", { class: "meta" }, `Page ${p.page} · ${p.source} · ${p.language}` + (p.mean_confidence != null ? ` · mean confidence ${p.mean_confidence}` : "") + (p.preprocessing.length ? ` · ${p.preprocessing.join(", ")}` : "")),
         ...p.blocks.flatMap(b => b.lines.map(l => h("div", { class: "ln" },
           h("span", { class: "c" + (l.confidence != null && l.confidence < 60 ? " low" : "") }, l.confidence ?? "—"), h("span", {}, l.text)))))));
     };
-    const tabs = h("div", { class: "tabs" }, [["text", "Text"], ["pages", "Lines + confidence"], ["markdown", "Markdown"], ["json", "JSON"]]
+    const tabs = h("div", { class: "tabs" }, [["text", "Text"], ["correct", "Correct"], ["pages", "Lines + confidence"], ["markdown", "Markdown"], ["json", "JSON"]]
       .map(([t, label]) => h("button", { "data-t": t, onclick: () => show(t) }, label)));
     parts.push(tabs, view); show(tab);
   } else if (d.status !== "failed") {
