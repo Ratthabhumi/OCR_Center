@@ -65,26 +65,25 @@ files in `samples/`.
 
 <p align="center"><img src="docs/assets/architecture.svg" alt="OCR_Center architecture diagram" width="860"></p>
 
-The web UI, REST API, MCP endpoint and OCR worker run in one Python process. REST
-and MCP call the same service code, so a document uploaded through one can be read
+One Python process runs the web UI, REST API, MCP endpoint and OCR worker. REST
+and MCP call the same service code. A document uploaded through one can be read
 through the other.
 
-1. An upload is stored unchanged, and its SHA-256 is recorded.
-2. The document row in PostgreSQL is also the job. A worker thread claims it, and
-   jobs interrupted by a crash are queued again at startup.
-3. If a PDF page has a usable text layer, I use that text and skip OCR. Thai PDFs
-   sometimes have a corrupted text layer, so each page is checked. A bad page goes
-   to OCR with a warning.
-4. Other pages are upscaled if they are small, or denoised if they are noisy, and
-   then read by Tesseract.
-5. In `auto` mode an OCR page is read as `tha+eng` first. If Thai makes up at least
-   5% of the Thai and Latin letters found, that result is kept. Otherwise the page
-   is also read as `eng`, and the English result is used if its mean confidence is
-   no more than 2 points below the `tha+eng` one.
-6. An OCR page is retried once at 2x size if it has no text or its mean confidence
-   is below 50, and the image is narrower than 3000 pixels at that point. The retry
-   uses the language picked in step 5. It is kept only if it finds more lines or its
-   confidence is more than 5 points higher.
+1. The upload is stored unchanged. Its SHA-256 is recorded.
+2. The document row in PostgreSQL is also the job. A worker thread claims it. Jobs
+   interrupted by a crash are queued again at startup.
+3. If a PDF page has a usable text layer, I use that text and skip OCR. Thai text
+   layers are sometimes corrupted, so I check each page. A bad page goes to OCR with
+   a warning.
+4. Other pages go to Tesseract. Small ones are upscaled first, and noisy ones are
+   denoised.
+5. In `auto` mode, OCR runs as `tha+eng` first. If at least 5% of the Thai and Latin
+   letters are Thai, I keep that result. If not, the page is also read as `eng`. The
+   English result wins unless its mean confidence is more than 2 points lower.
+6. A page with no text, or mean confidence below 50, gets one retry at 2x size.
+   This applies only to images narrower than 3000 pixels. The retry uses the
+   language from step 5. It replaces the first result if it finds more lines or
+   scores more than 5 points higher.
 
 <p align="center"><img src="docs/assets/ocr-workflow.svg" alt="OCR processing workflow" width="860"></p>
 
