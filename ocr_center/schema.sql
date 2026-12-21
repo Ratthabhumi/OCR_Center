@@ -1,0 +1,39 @@
+-- Idempotent schema. Applied on startup.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE TABLE IF NOT EXISTS documents (
+    id              uuid PRIMARY KEY,
+    tenant_id       text        NOT NULL,
+    filename        text        NOT NULL,
+    mime_type       text        NOT NULL,
+    size_bytes      bigint      NOT NULL,
+    sha256          char(64)    NOT NULL,
+    storage_key     text        NOT NULL,
+    language        text        NOT NULL,
+    status          text        NOT NULL DEFAULT 'uploaded'
+                    CHECK (status IN ('uploaded', 'processing', 'completed', 'failed')),
+    engine          text,
+    engine_version  text,
+    page_count      integer,
+    attempts        integer     NOT NULL DEFAULT 0,
+    error           text,
+    warnings        jsonb       NOT NULL DEFAULT '[]'::jsonb,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    started_at      timestamptz,
+    completed_at    timestamptz
+);
+CREATE INDEX IF NOT EXISTS documents_tenant_created ON documents (tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS documents_queue ON documents (created_at) WHERE status = 'uploaded';
+CREATE INDEX IF NOT EXISTS documents_tenant_sha ON documents (tenant_id, sha256);
+
+CREATE TABLE IF NOT EXISTS results (
+    document_id     uuid PRIMARY KEY REFERENCES documents (id) ON DELETE CASCADE,
+    text            text        NOT NULL,
+    markdown        text        NOT NULL,
+    result          jsonb       NOT NULL,
+    -- lower-cased text with all whitespace removed: Thai has no word spacing and
+    -- OCR inserts spaces inconsistently, so substring search runs on this.
+    search_text     text        NOT NULL,
+    created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS results_search_trgm ON results USING gin (search_text gin_trgm_ops);
