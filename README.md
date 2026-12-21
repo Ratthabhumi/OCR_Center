@@ -66,11 +66,14 @@ through the other.
    to OCR with a warning.
 4. Other pages are upscaled if they are small, or denoised if they are noisy, and
    then read by Tesseract.
-5. In `auto` mode a page is read as `tha+eng` first. If fewer than 5% of the
-   letters are Thai, it is read again as `eng`. The English result is used unless
-   its confidence is clearly lower.
-6. If a page has no text or its confidence is below 50, it is retried once at 2x
-   size. The retry is kept only if it finds more lines or scores clearly higher.
+5. In `auto` mode an OCR page is read as `tha+eng` first. If Thai makes up at least
+   5% of the Thai and Latin letters found, that result is kept. Otherwise the page
+   is also read as `eng`, and the English result is used if its mean confidence is
+   no more than 2 points below the `tha+eng` one.
+6. An OCR page is retried once at 2x size if it has no text or its mean confidence
+   is below 50, and the image is narrower than 3000 pixels at that point. The retry
+   uses the language picked in step 5. It is kept only if it finds more lines or its
+   confidence is more than 5 points higher.
 
 <p align="center"><img src="docs/assets/ocr-workflow.svg" alt="OCR processing workflow" width="860"></p>
 
@@ -82,12 +85,13 @@ The code is in `ocr_center/`. The OCR steps are in
 
 ### Why I chose Tesseract
 
-Tesseract 5 gave the best Thai result of the two engines I compared. On the
-synthetic Thai test files its character error rate was 0 to 3.3%. PaddleOCR
-(PP-OCRv5 Thai, on CPU) measured 63 to 70% on the synthetic invoices. That run
-used a reduced input size to fit in memory, which may have hurt it, so I read it
-as a result for my setup and not a verdict on PaddleOCR. I have not compared the
-two on real images.
+I compared Tesseract 5 with PaddleOCR (PP-OCRv5 Thai, on CPU) on synthetic Thai
+files only. Tesseract's character error rate on the synthetic test files was 0 to
+3.3%. PaddleOCR measured 63 to 70% on the synthetic invoices, so I kept Tesseract.
+
+That is not evidence about real images. PaddleOCR also ran with a reduced input
+size to fit in memory, which may have hurt it. I have not compared the two on real
+images, so I read this as a result for my setup and not a verdict on PaddleOCR.
 
 I kept the OCR engine behind a small adapter
 ([`engines/__init__.py`](ocr_center/engines/__init__.py)) so I can replace it
@@ -139,7 +143,8 @@ I ran 113 slide photos through OCR. There is no ground truth for them, so **I ha
 no accuracy figure for this set**.
 
 - 96 images produced text and 17 produced none.
-- Median confidence was about 84, and 9 images were below 60.
+- Median confidence was 83.4 across the 96 images with text, and 9 of them were
+  below 60.
 - One slide says "$1" but was read as "$4", with a confidence of 84. A high score
   does not mean the text is right.
 - Formulas, charts and small numbers were the weakest areas.

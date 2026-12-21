@@ -21,7 +21,7 @@ Line CER = edit distance of each ground-truth line against its best-aligned OCR 
 
 ## Language selection (`language=auto`, now the default)
 
-For each image the pipeline runs `tha+eng`; if fewer than 5% of the letters are Thai it also runs `eng` and keeps the more confident result (OSD is not used). The language and rationale are stored per page in the result JSON; an explicit `language` overrides it.
+For each image the pipeline runs `tha+eng`; if fewer than 5% of the letters are Thai it also runs `eng` and uses that result if its mean confidence is no more than 2 points below the `tha+eng` one (OSD is not used). The language and rationale are stored per page in the result JSON; an explicit `language` overrides it.
 
 | Run (same 30 pages, same settings) | Line CER | Thai-line CER |
 |---|---|---|
