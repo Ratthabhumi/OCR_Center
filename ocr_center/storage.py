@@ -1,7 +1,7 @@
 """Blob storage for original files and derived artifacts.
 
 Only a local-filesystem backend exists today. Anything S3-compatible can be added
-by implementing the same four methods; the service never touches paths directly
+by implementing the same methods; the service never touches paths directly
 except through `local_path`, which an S3 backend would satisfy by downloading to
 a temp file.
 """
@@ -16,6 +16,7 @@ class Storage(Protocol):
     def local_path(self, key: str) -> Path: ...
     def exists(self, key: str) -> bool: ...
     def delete_prefix(self, prefix: str) -> None: ...
+    def delete_if_empty(self, prefix: str) -> None: ...
 
 
 class LocalStorage:
@@ -48,3 +49,8 @@ class LocalStorage:
             shutil.rmtree(p)
         elif p.exists():
             p.unlink()
+
+    def delete_if_empty(self, prefix: str) -> None:
+        p = self._path(prefix)
+        if p.is_dir() and not any(p.iterdir()):
+            p.rmdir()

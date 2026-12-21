@@ -14,12 +14,14 @@ Settings are environment variables, or lines in a `.env` file.
 | `OCR_DEFAULT_LANGUAGE` | `auto` | `auto`, or a Tesseract language such as `eng` or `tha+eng` |
 | `OCR_RATE_LIMIT_PER_MIN` | `240` | REST requests per minute per tenant; `0` turns it off |
 | `OCR_MAX_ATTEMPTS` | `3` | Attempts before a crashing job is marked failed |
+| `OCR_MAX_PAGE_PIXELS` | `60000000` | Larger PDF pages are rendered at a lower resolution |
+| `OCR_DEMO_MODE` | `false` | Anonymous public demo, see [demo.md](demo.md) |
+| `OCR_CLIENT_IP_HEADER` | empty | Demo only: header with the client IP. Use one the proxy overwrites, not `X-Forwarded-For` |
+| `PORT` | `8000` | Listening port when `--port` is not given |
 | `OCR_TESSDATA_DIR` | unset | Folder with other Tesseract models |
 
 Two things to know:
 
-- `docker-compose.yml` passes only `OCR_API_KEYS`, `OCR_ALLOWED_HOSTS`,
-  `OCR_WORKERS`, `OCR_MAX_UPLOAD_MB` and `OCR_DB_PASSWORD` from `.env`. To change
-  another setting in Docker, add it to that file.
-- [`.env.example`](../.env.example) sets `OCR_DEFAULT_LANGUAGE=tha+eng`. Remove that
-  line if you copy the file and want `auto`.
+- `docker-compose.yml` passes only the settings listed in the first two parts of
+  [`.env.example`](../.env.example). To change another one in Docker, add it to that file.
+- `OCR_DB_PASSWORD`, `OCR_VERSION` and `OCR_PORT` are for Docker Compose only.

@@ -14,11 +14,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import mcp_server
+from . import demo, mcp_server
 from .app_factory import build_service
 from .auth import tenant_from_headers
 from .config import Settings, get_settings
-from .service import DocumentService, ServiceError
+from .middleware import BodyLimit, DemoHeaders
+from .service import ServiceError
 from .worker import Worker
 
 log = logging.getLogger(__name__)
@@ -31,6 +32,10 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
     mcp_server.state.settings = settings
     if settings.dev_mode:
         log.warning("DEVELOPMENT MODE: no authentication (set OCR_API_KEYS before exposing this service)")
+
+    guard = demo.DemoGuard(service, settings) if settings.demo_mode else None
+    if guard:
+        log.warning("DEMO MODE: anonymous sessions, documents deleted after %s minutes, MCP off", settings.demo_ttl_min)
 
     extra_hosts = [h.strip() for h in settings.allowed_hosts.split(",") if h.strip()]
     security = None
@@ -47,6 +52,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if guard:
+            guard.start()
         worker = Worker(service, threads=settings.workers) if start_worker else None
         if worker:
             worker.start()
@@ -54,6 +61,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             yield
         if worker:
             worker.stop()
+        if guard:
+            guard.stop()
         service.pool.close()
 
     app = FastAPI(
@@ -89,9 +98,16 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return err(500, "internal_error", "internal server error")
 
     # ------------------------------------------------------------ deps
+    def client_ip(request: Request) -> str:
+        header = settings.client_ip_header and request.headers.get(settings.client_ip_header)
+        return header or (request.client.host if request.client else "unknown")
+
     hits: dict[str, list[float]] = {}
 
     def tenant(request: Request) -> str:
+        if guard:
+            guard.check_request(client_ip(request))
+            return demo.tenant_for(request.cookies.get(demo.COOKIE))
         t = tenant_from_headers(request.headers, settings)
         if settings.rate_limit_per_min > 0:
             now = time.monotonic()
@@ -105,13 +121,22 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
 
     Tenant = Annotated[str, Depends(tenant)]
 
-    def svc() -> DocumentService:
-        return service
+    def job_tenant(request: Request, t: Tenant) -> str:
+        """Tenant for calls that queue OCR work; the demo limits those further."""
+        if guard:
+            guard.check_job(t, client_ip(request))
+        return t
+
+    JobTenant = Annotated[str, Depends(job_tenant)]
 
     # ------------------------------------------------------------ routes
     @app.get("/", include_in_schema=False)
-    def index() -> HTMLResponse:
-        return HTMLResponse(resources.files("ocr_center").joinpath("static/index.html").read_text(encoding="utf-8"))
+    def index(request: Request) -> HTMLResponse:
+        page = HTMLResponse(resources.files("ocr_center").joinpath("static/index.html").read_text(encoding="utf-8"))
+        if guard and not demo.valid_token(request.cookies.get(demo.COOKIE)):
+            https = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto", "").split(",")[0].strip())
+            page.set_cookie(demo.COOKIE, demo.new_token(), max_age=86400, httponly=True, samesite="lax", secure=https)
+        return page
 
     @app.get("/health", tags=["system"])
     def health() -> dict:
@@ -122,21 +147,29 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             "database": "ok",
             "engine": {"name": service.engine.name, "version": service.engine.version()},
             "languages": sorted(service._languages or []),
-            "auth": "disabled (development mode)" if settings.dev_mode else "api-key",
+            "auth": "demo session" if guard else "disabled (development mode)" if settings.dev_mode else "api-key",
             "max_upload_mb": settings.max_upload_mb,
+            **({"demo": {"ttl_min": settings.demo_ttl_min, "max_pages": settings.max_pages,
+                         "samples": [{"name": n, "label": s[2], "mime_type": s[1]} for n, s in demo.SAMPLES.items()]}} if guard else {}),
         }
+
+    if guard:
+        @app.post("/api/samples/{name}", status_code=202, tags=["demo"])
+        def run_sample(t: JobTenant, name: str) -> dict:
+            """Copy a synthetic sample into this session and queue it for OCR."""
+            if name not in demo.SAMPLES:
+                raise ServiceError(404, "not_found", "no such sample")
+            path = settings.samples_dir / demo.SAMPLES[name][0]
+            with path.open("rb") as fh:
+                return service.upload(t, path.name, fh)
 
     @app.post("/api/documents", status_code=202, tags=["documents"])
     def upload_document(
-        request: Request,
-        t: Tenant,
+        t: JobTenant,
         file: Annotated[UploadFile, File(description="PDF or image")],
         language: Annotated[str | None, Form(description="Tesseract languages, default tha+eng")] = None,
     ) -> dict:
         """Upload a PDF or image. Returns immediately with status `uploaded`; OCR runs in the background."""
-        cl = request.headers.get("content-length")
-        if cl and cl.isdigit() and int(cl) > settings.max_upload_bytes + 1_000_000:
-            raise ServiceError(413, "file_too_large", f"file exceeds {settings.max_upload_mb} MB")
         return service.upload(t, file.filename or "upload", file.file, language)
 
     @app.get("/api/documents", tags=["documents"])
@@ -183,6 +216,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
     def get_searchable_pdf(t: Tenant, doc_id: str) -> FileResponse:
         """PDF with an invisible OCR text layer (built on first request with OCRmyPDF, then cached)."""
         doc = service.get(t, doc_id)
+        if guard:  # OCRmyPDF would run next to the worker and does not fit in the demo's memory
+            raise ServiceError(403, "demo_disabled", "searchable PDF is off in the demo; it works in a local install")
         path = service.searchable_pdf(t, doc_id)
         name = doc["filename"].rsplit(".", 1)[0] + ".searchable.pdf"
         return FileResponse(path, media_type="application/pdf",
@@ -199,7 +234,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return Response(status_code=204)
 
     @app.post("/api/documents/{doc_id}/reprocess", status_code=202, tags=["documents"])
-    def reprocess(t: Tenant, doc_id: str, language: str | None = Query(None)) -> dict:
+    def reprocess(t: JobTenant, doc_id: str, language: str | None = Query(None)) -> dict:
         """Queue the document for OCR again (e.g. after a failure, or with another language)."""
         return service.reprocess(t, doc_id, language)
 
@@ -208,6 +243,10 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         service.delete(t, doc_id)
         return Response(status_code=204)
 
-    # MCP streamable HTTP endpoint at /mcp. Must be last: Mount("/") matches everything.
-    app.mount("/", mcp_app)
+    app.add_middleware(BodyLimit, max_bytes=settings.max_upload_bytes + 1_000_000, message=f"file exceeds {settings.max_upload_mb} MB")
+    if guard:
+        app.add_middleware(DemoHeaders)
+    else:
+        # MCP streamable HTTP endpoint at /mcp. Must be last: Mount("/") matches everything.
+        app.mount("/", mcp_app)
     return app
