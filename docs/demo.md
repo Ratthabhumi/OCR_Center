@@ -1,7 +1,8 @@
 # Public demo mode
 
 `OCR_DEMO_MODE=true` turns the app into an anonymous demo. It uses the same web UI, API,
-worker and Tesseract pipeline as a normal install. It is meant for synthetic samples and
+worker and Tesseract pipeline as a normal install. It runs at
+<https://ocr-center-demo.onrender.com>. It is meant for synthetic samples and
 throwaway files, not for real documents.
 
 ## What changes
@@ -39,7 +40,8 @@ public app should not share a database with private documents.
   minute to load.
 - With the CPU and memory limited to Render's free size (0.1 CPU, 512 MB), a sample page
   took about 10 seconds on my test setup and a 16-megapixel photo 52 seconds. Memory peaked
-  at 294 MB. Render's own hardware may be slower or faster.
+  at 294 MB. In one run on Render itself, the image samples took 5 and 7 seconds and the
+  2-page PDF 14 seconds.
 - Neon allows 100 compute hours a month. Constant traffic, including an uptime monitor,
   can use them up, and the demo then stops until the next month.
 
