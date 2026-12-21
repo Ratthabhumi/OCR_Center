@@ -25,22 +25,25 @@ All errors share one shape:
 ```
 
 Typical statuses: `401` missing or invalid key, `404` unknown document,
-`413` upload too large, `415` unsupported file type, `422` invalid request.
+`413` upload too large, `415` unsupported file type, `422` invalid request,
+`429` rate limit reached.
 
 ## Endpoints
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/api/documents` | Upload. Multipart `file`, optional `language` (default `tha+eng`). Returns `202` with document metadata |
+| `POST` | `/api/documents` | Upload. Multipart `file`, optional `language` (default `auto`). Returns `202` with document metadata |
 | `GET` | `/api/documents` | List documents (`limit`, `offset`) |
 | `GET` | `/api/documents/search?q=` | Search extracted text and filenames |
 | `GET` | `/api/documents/{id}` | Metadata: filename, type, size, SHA-256, status, engine, pages, timestamps, warnings |
 | `GET` | `/api/documents/{id}/status` | Processing status |
-| `GET` | `/api/documents/{id}/result` | `text`, `markdown` and `result` (structured JSON) |
+| `GET` | `/api/documents/{id}/result` | `text`, `markdown` and `result` (structured JSON) from OCR, plus `corrections`, `pages` and `final_text` with corrections applied |
 | `GET` | `/api/documents/{id}/result.md` | Markdown |
 | `GET` | `/api/documents/{id}/result.txt` | Plain text |
 | `GET` | `/api/documents/{id}/original` | Original file, byte-for-byte |
 | `GET` | `/api/documents/{id}/searchable.pdf` | PDF with an OCR text layer (OCRmyPDF, cached) |
+| `PUT` | `/api/documents/{id}/pages/{page}/correction` | Save a correction for one page. JSON body: `text`, optional `status` (`HUMAN_VERIFIED` or `NEEDS_SOURCE_VERIFICATION`). The OCR output is not changed |
+| `DELETE` | `/api/documents/{id}/pages/{page}/correction` | Remove the correction |
 | `POST` | `/api/documents/{id}/reprocess` | Queue OCR again, optionally with another `language` |
 | `DELETE` | `/api/documents/{id}` | Delete metadata, result and stored files |
 | `GET` | `/health` | Database state, engine and version, installed languages, auth mode |
