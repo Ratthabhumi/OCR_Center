@@ -29,7 +29,7 @@ EXT = {PDF_MIME: ".pdf", "image/png": ".png", "image/jpeg": ".jpg", "image/tiff"
 LANG_RE = re.compile(r"^[a-z_]{3,10}(\+[a-z_]{3,10}){0,3}$")
 DOC_COLUMNS = (
     "id, filename, mime_type, size_bytes, sha256, language, status, engine, engine_version,"
-    " page_count, attempts, error, warnings, created_at, started_at, completed_at"
+    " page_count, attempts, error, warnings, quality, created_at, started_at, completed_at"
 )
 
 
@@ -95,6 +95,8 @@ class DocumentService:
         return _doc_out(row)
 
     def _check_language(self, language: str) -> None:
+        if language == "auto":
+            return
         if not LANG_RE.match(language):
             raise ServiceError(400, "invalid_language", "language must look like 'tha+eng'")
         if self._languages is not None:
@@ -127,7 +129,41 @@ class DocumentService:
             res = conn.execute("SELECT text, markdown, result FROM results WHERE document_id = %s", (doc["id"],)).fetchone()
         if not res:
             raise ServiceError(500, "result_missing", "result row missing for completed document")
-        return {"document": _doc_out(doc), "text": res["text"], "markdown": res["markdown"], "result": res["result"]}
+        with self.pool.connection() as conn:
+            corr = conn.execute("SELECT page, text, status, updated_at FROM corrections WHERE document_id = %s ORDER BY page",
+                                (doc["id"],)).fetchall()
+        corrections = [{"page": c["page"], "text": c["text"], "status": c["status"], "updated_at": c["updated_at"].isoformat()} for c in corr]
+        by_page = {c["page"]: c for c in corrections}
+        # Every page is labelled: machine text is OCR_DERIVED until a human corrects it.
+        pages = [{"page": p["page"], "label": by_page[p["page"]]["status"] if p["page"] in by_page else "OCR_DERIVED",
+                  "machine_text": p["text"], "final_text": by_page[p["page"]]["text"] if p["page"] in by_page else p["text"]}
+                 for p in res["result"]["pages"]]
+        return {"document": _doc_out(doc), "text": res["text"], "markdown": res["markdown"], "result": res["result"],
+                "corrections": corrections, "pages": pages, "final_text": "\n\n".join(p["final_text"] for p in pages).strip()}
+
+    def set_correction(self, tenant: str, doc_id: str, page: int, text: str, status: str = "HUMAN_VERIFIED") -> dict:
+        if status not in ("HUMAN_VERIFIED", "NEEDS_SOURCE_VERIFICATION"):
+            raise ServiceError(400, "invalid_status", "status must be HUMAN_VERIFIED or NEEDS_SOURCE_VERIFICATION")
+        doc = self.get_result_doc(tenant, doc_id)
+        if not any(p["page"] == page for p in doc["result"]["pages"]):
+            raise ServiceError(404, "page_not_found", f"document has no page {page}")
+        if len(text) > 200_000:
+            raise ServiceError(413, "text_too_large", "correction is too large")
+        with self.pool.connection() as conn:
+            conn.execute(
+                """INSERT INTO corrections (document_id, page, text, status, search_text) VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (document_id, page) DO UPDATE SET text = EXCLUDED.text, status = EXCLUDED.status,
+                       search_text = EXCLUDED.search_text, updated_at = now()""",
+                (uuid.UUID(str(doc_id)), page, text, status, re.sub(r"\s+", "", text.lower())))
+        return {"page": page, "status": status, "text": text}
+
+    def delete_correction(self, tenant: str, doc_id: str, page: int) -> None:
+        doc = self._row(tenant, doc_id)
+        with self.pool.connection() as conn:
+            conn.execute("DELETE FROM corrections WHERE document_id = %s AND page = %s", (doc["id"], page))
+
+    def get_result_doc(self, tenant: str, doc_id: str) -> dict:
+        return self.get_result(tenant, doc_id)
 
     def original_file(self, tenant: str, doc_id: str) -> tuple[Path, dict]:
         doc = self._row(tenant, doc_id, ", storage_key")
@@ -154,9 +190,10 @@ class DocumentService:
                 f"""SELECT {', '.join('d.' + c.strip() for c in DOC_COLUMNS.split(','))}, r.text
                     FROM documents d LEFT JOIN results r ON r.document_id = d.id
                     WHERE d.tenant_id = %s
-                      AND (r.search_text LIKE %s OR replace(lower(d.filename), ' ', '') LIKE %s)
+                      AND (r.search_text LIKE %s OR replace(lower(d.filename), ' ', '') LIKE %s
+                           OR EXISTS (SELECT 1 FROM corrections c WHERE c.document_id = d.id AND c.search_text LIKE %s))
                     ORDER BY d.created_at DESC LIMIT %s""",
-                (tenant, like, like, min(max(limit, 1), 100)),
+                (tenant, like, like, like, min(max(limit, 1), 100)),
             ).fetchall()
         pattern = re.compile(r"\s*".join(map(re.escape, compact)), re.IGNORECASE)
         out = []
@@ -182,7 +219,7 @@ class DocumentService:
             self._check_language(language)
         with self.pool.connection() as conn:
             row = conn.execute(
-                f"""UPDATE documents SET status = 'uploaded', attempts = 0, error = NULL, warnings = '[]', completed_at = NULL,
+                f"""UPDATE documents SET status = 'uploaded', attempts = 0, error = NULL, warnings = '[]', quality = NULL, completed_at = NULL,
                         language = COALESCE(%s, language)
                     WHERE tenant_id = %s AND id = %s RETURNING {DOC_COLUMNS}""",
                 (language, tenant, doc["id"]),
@@ -204,7 +241,7 @@ class DocumentService:
             src = self.storage.local_path(doc["storage_key"])
             with tempfile.TemporaryDirectory(prefix="ocrmypdf-") as tmp:
                 dst = Path(tmp) / "out.pdf"
-                cmd = [sys.executable, "-m", "ocrmypdf", "-l", doc["language"], "--mode", "skip",
+                cmd = [sys.executable, "-m", "ocrmypdf", "-l", "tha+eng" if doc["language"] == "auto" else doc["language"], "--mode", "skip",
                        "--output-type", "pdf", "-j", "1", "-q"]
                 if doc["mime_type"] != PDF_MIME:
                     cmd += ["--image-dpi", "300"]
@@ -259,6 +296,7 @@ class DocumentService:
             "pages": res.pages,
         }
         search_text = re.sub(r"\s+", "", res.text.lower())
+        quality = "completed_no_text" if not search_text else "completed_with_warnings" if res.warnings else "completed"
         with self.pool.connection() as conn, conn.transaction():
             conn.execute(
                 """INSERT INTO results (document_id, text, markdown, result, search_text) VALUES (%s, %s, %s, %s, %s)
@@ -268,8 +306,8 @@ class DocumentService:
             )
             conn.execute(
                 """UPDATE documents SET status = 'completed', completed_at = now(), engine = %s, engine_version = %s,
-                       page_count = %s, error = NULL, warnings = %s WHERE id = %s""",
-                (self.engine.name, self.engine.version(), res.page_count, Jsonb(res.warnings), job["id"]),
+                       page_count = %s, error = NULL, warnings = %s, quality = %s WHERE id = %s""",
+                (self.engine.name, self.engine.version(), res.page_count, Jsonb(res.warnings), quality, job["id"]),
             )
 
     def _fail(self, job: dict, message: str, retry: bool) -> None:

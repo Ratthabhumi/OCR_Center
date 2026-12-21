@@ -37,3 +37,16 @@ CREATE TABLE IF NOT EXISTS results (
     created_at      timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS results_search_trgm ON results USING gin (search_text gin_trgm_ops);
+
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS quality text;
+-- Human corrections live apart from the machine output in `results`, which is never edited.
+CREATE TABLE IF NOT EXISTS corrections (
+    document_id  uuid        NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+    page         integer     NOT NULL,
+    text         text        NOT NULL,
+    status       text        NOT NULL DEFAULT 'HUMAN_VERIFIED'
+                 CHECK (status IN ('HUMAN_VERIFIED', 'NEEDS_SOURCE_VERIFICATION')),
+    search_text  text        NOT NULL,
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (document_id, page)
+);

@@ -160,6 +160,31 @@ def _text_layer_page(text: str) -> PageOCR:
     return PageOCR(width=0, height=0, blocks=blocks or [Block(bbox=(0, 0, 0, 0), lines=lines)])
 
 
+_THAI_CH = re.compile("[\u0e00-\u0e7f]")
+_LATIN_CH = re.compile("[A-Za-z]")
+THAI_SHARE_MIN = 0.05  # below this share of Thai letters a page is treated as English
+RETRY_BELOW = 50.0  # retry with a second pass when the first has no text or mean confidence below this
+
+
+def recognize_page(img: Image.Image, language: str, engine: OCREngine) -> tuple[PageOCR, str, str]:
+    """OCR one preprocessed page. language 'auto' compares candidates instead of
+    trusting OSD: tha+eng first; if almost no Thai letters came out, try eng alone
+    (tha+eng injects Thai garbage into English pages) and keep the more confident one."""
+    if language != "auto":
+        return engine.recognize(img, language), language, "fixed by request"
+    ocr = engine.recognize(img, "tha+eng")
+    text = " ".join(ln.text for ln in ocr.lines)
+    thai, latin = len(_THAI_CH.findall(text)), len(_LATIN_CH.findall(text))
+    share = thai / max(thai + latin, 1)
+    if share >= THAI_SHARE_MIN:
+        return ocr, "tha+eng", f"thai letter share {share:.2f} >= {THAI_SHARE_MIN}"
+    alt = engine.recognize(img, "eng")
+    c1, c2 = ocr.mean_confidence or 0, alt.mean_confidence or 0
+    if c2 >= c1 - 2:
+        return alt, "eng", f"thai letter share {share:.2f}; eng confidence {c2} vs tha+eng {c1}"
+    return ocr, "tha+eng", f"thai letter share {share:.2f}; tha+eng confidence {c1} higher than eng {c2}"
+
+
 def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi: int = 300, max_pages: int = 300) -> ProcessResult:
     if mime == PDF_MIME:
         pages_iter = _iter_pdf_pages(path, dpi, max_pages)
@@ -175,12 +200,20 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
         if layer_text is not None:
             ocr = _text_layer_page(layer_text)
             source, steps = "pdf-text-layer", []
+            used_lang, why_lang = "text-layer", "PDF text layer"
         else:
             if note:
                 page_warnings.append(f"{note}; used OCR instead")
             img, steps = preprocess(img)
-            ocr = engine.recognize(img, language)
+            ocr, used_lang, why_lang = recognize_page(img, language, engine)
             source = "ocr"
+            if (not ocr.lines or (ocr.mean_confidence or 0) < RETRY_BELOW) and img.width < 3000:
+                big = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
+                retry, rl, rw = recognize_page(big, used_lang, engine)
+                big.close()
+                if len(retry.lines) > len(ocr.lines) or (retry.mean_confidence or 0) > (ocr.mean_confidence or 0) + 5:
+                    ocr, steps = retry, steps + ["retry_upscale_x2"]
+                    page_warnings.append("first pass empty or low confidence; kept 2x upscale retry")
             img.close()
         conf = ocr.mean_confidence
         if source == "ocr" and not ocr.lines:
@@ -188,7 +221,7 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
         elif conf is not None and conf < LOW_CONFIDENCE:
             page_warnings.append(f"low OCR confidence ({conf})")
         warnings += [f"page {page_no}: {w}" for w in page_warnings]
-        pages.append(_page_dict(page_no, source, steps, ocr, page_warnings))
+        pages.append(_page_dict(page_no, source, steps, ocr, page_warnings, used_lang, why_lang))
         log.info("page %s done (%s, conf=%s)", page_no, source, conf)
 
     text = "\n\n".join(p["text"] for p in pages).strip()
@@ -196,7 +229,7 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
     return ProcessResult(text=text, markdown=markdown, pages=pages, warnings=warnings)
 
 
-def _page_dict(page_no: int, source: str, steps: list[str], ocr: PageOCR, warnings: list[str]) -> dict:
+def _page_dict(page_no: int, source: str, steps: list[str], ocr: PageOCR, warnings: list[str], lang: str = "", why: str = "") -> dict:
     blocks = [
         {
             "bbox": list(b.bbox) if source == "ocr" else None,
@@ -212,6 +245,8 @@ def _page_dict(page_no: int, source: str, steps: list[str], ocr: PageOCR, warnin
         "page": page_no,
         "source": source,
         "preprocessing": steps,
+        "language": lang,
+        "language_rationale": why,
         "width": ocr.width or None,
         "height": ocr.height or None,
         "mean_confidence": ocr.mean_confidence,
