@@ -35,7 +35,7 @@ jobs:
         run: pytest -q
       - name: End-to-end runtime verification
         run: python scripts/verify_e2e.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: verification-report
