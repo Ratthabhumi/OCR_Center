@@ -352,17 +352,9 @@ samples/            synthetic test documents
 
 ## Project ownership and credits
 
-**Ratthabhumi Peansukmanee** ([@Ratthabhumi](https://github.com/Ratthabhumi)):
-project owner, product lead and software engineering lead. Owns the product
-direction, architecture decisions, engine selection criteria, acceptance
-criteria and verification standards.
+**Ratthabhumi Peansukmanee** ([@Ratthabhumi](https://github.com/Ratthabhumi)) is the project owner, product lead and software engineering lead. I own the product direction, architecture decisions, engine selection criteria, acceptance criteria and verification standards.
 
-**Development approach.** OCR_Center is built with AI-assisted development.
-Much of the implementation was written by Claude (Anthropic) under the owner's
-direction, which is why Claude appears in the commit history and contributor
-list. Product scope, technical trade-offs and what counts as "done" are the
-owner's decisions; every claim in this README is backed by a test or a
-recorded verification run.
+**How this was built.** I built OCR_Center with AI-assisted development. Much of the implementation was written by Claude (Anthropic) under my direction, which is why Claude appears in the commit history and contributor list. Product scope, technical trade-offs and what counts as "done" are my decisions. I have not rewritten Git history to change who is credited. Claims in this README are backed by a test, a recorded verification run, or the benchmark described above, and where a number is not verified I say so.
 
 Open-source components: Tesseract (Apache-2.0), OCRmyPDF (MPL-2.0), PDFium
 (BSD), FastAPI (MIT), MCP Python SDK (MIT), psycopg (LGPL-3.0), PostgreSQL
