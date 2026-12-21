@@ -13,7 +13,7 @@ No version has been released yet; the package version is `0.1.0` (pre-release).
 ## [0.1.0] - MVP (pre-release, unmerged, see PR #1)
 
 ### Added
-- Thai/English OCR with Tesseract 5, PDF text-layer reuse with corruption
+- Thai/English image and PDF OCR with Tesseract 5, PDF text-layer reuse with corruption
   detection, image preprocessing, searchable PDF output via OCRmyPDF.
 - Text, Markdown and structured JSON results with per-line confidence and
   bounding boxes; original file and SHA-256 kept for traceability.
