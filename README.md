@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/python-3.11%2B-3776ab" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/OCR-Tesseract%205%20tha%2Beng-22d3ee" alt="OCR: Tesseract 5">
   <img src="https://img.shields.io/badge/database-PostgreSQL%2016-336791" alt="PostgreSQL 16">
-  <img src="https://img.shields.io/badge/license-proprietary-64748b" alt="License: proprietary">
+  <img src="https://img.shields.io/badge/license-evaluation%20only-64748b" alt="License: evaluation only">
 </p>
 
 OCR_Center extracts text and structured data from screenshots, photographed
@@ -307,6 +307,5 @@ It depends on Tesseract, OCRmyPDF, PDFium, FastAPI, the MCP Python SDK, psycopg 
 PostgreSQL. Changes are listed in [CHANGELOG.md](CHANGELOG.md), and the branch naming rules are
 in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Copyright © 2026 Ratthabhumi Peansukmanee. All rights reserved. You can read the
-source to evaluate it, but no license to use, copy, modify or distribute it is
-granted.
+Copyright © 2026 Ratthabhumi Peansukmanee. All rights reserved. You can install
+and run it to evaluate it. Commercial use and redistribution need my permission. See [LICENSE](LICENSE).

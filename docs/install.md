@@ -1,5 +1,7 @@
 # Local installation
 
+The [license](../LICENSE) covers evaluation only.
+
 You need Docker with Compose v2. The image is built for `linux/amd64`; Apple Silicon
 and other ARM machines run it through emulation, which is slower.
 

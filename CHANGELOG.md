@@ -9,6 +9,7 @@ Release notes are in [docs/releases](docs/releases).
 - Public demo mode with anonymous sessions, limits and automatic deletion (`docs/demo.md`, `render.yaml`).
 - Released Docker image, installation guide and release workflow.
 - Line boxes drawn over the original image, and TXT export with corrections, in the web UI.
+- `LICENSE`: installing and running for evaluation is allowed.
 - Request bodies over the upload limit are refused while being read.
 - Real-data benchmark harness and report (`scripts/benchmark.py`, `docs/benchmark.md`), security notes (`docs/security.md`).
 - `auto` language selection (default), one retry on a 2x upscale for empty or low-confidence pages.
