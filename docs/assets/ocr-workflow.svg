@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#22d3ee"/></marker></defs>
+  <rect width="960" height="300" rx="16" fill="#0b1220"/>
+  <text x="32" y="42" fill="#e2e8f0" font-size="20" font-weight="700">OCR processing workflow</text>
+  <g font-size="13" fill="#e2e8f0" text-anchor="middle">
+    <rect x="32" y="80" width="150" height="70" rx="10" fill="#13223d" stroke="#3b82f6"/>
+    <text x="107" y="108" font-weight="600">Upload</text><text x="107" y="128" fill="#94a3b8" font-size="12">magic bytes, size,</text><text x="107" y="143" fill="#94a3b8" font-size="12">language check</text>
+    <rect x="212" y="80" width="150" height="70" rx="10" fill="#13223d" stroke="#3b82f6"/>
+    <text x="287" y="108" font-weight="600">Store original</text><text x="287" y="128" fill="#94a3b8" font-size="12">SHA-256, per tenant,</text><text x="287" y="143" fill="#94a3b8" font-size="12">status = uploaded</text>
+    <rect x="392" y="80" width="150" height="70" rx="10" fill="#13223d" stroke="#3b82f6"/>
+    <text x="467" y="108" font-weight="600">Worker claims job</text><text x="467" y="128" fill="#94a3b8" font-size="12">SKIP LOCKED,</text><text x="467" y="143" fill="#94a3b8" font-size="12">one page at a time</text>
+    <rect x="562" y="62" width="200" height="44" rx="10" fill="#13223d" stroke="#22d3ee"/>
+    <text x="662" y="89">Valid PDF text layer → use it</text>
+    <rect x="562" y="124" width="200" height="64" rx="10" fill="#13223d" stroke="#22d3ee"/>
+    <text x="662" y="146">Otherwise render 300 dpi</text><text x="662" y="163" fill="#94a3b8" font-size="12">denoise / upscale if needed</text><text x="662" y="179" fill="#94a3b8" font-size="12">Tesseract tha+eng</text>
+    <rect x="782" y="80" width="150" height="70" rx="10" fill="#13223d" stroke="#3b82f6"/>
+    <text x="857" y="108" font-weight="600">Result</text><text x="857" y="128" fill="#94a3b8" font-size="12">text · Markdown · JSON</text><text x="857" y="143" fill="#94a3b8" font-size="12">completed / failed</text>
+  </g>
+  <g stroke="#22d3ee" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M182 115 H212"/><path d="M362 115 H392"/><path d="M542 105 L562 88"/><path d="M542 125 L562 148"/><path d="M762 86 L782 105"/><path d="M762 150 L782 125"/>
+  </g>
+  <text x="32" y="232" fill="#94a3b8" font-size="13">Structured JSON per page: source (text layer or OCR), blocks and lines with bounding boxes (OCR pages), confidence, warnings.</text>
+  <text x="32" y="254" fill="#94a3b8" font-size="13">Corrupted Thai text layers (re-ordered marks, private-use glyphs) are detected per page and re-OCR'd with a warning.</text>
+  <text x="32" y="276" fill="#64748b" font-size="12">Crashes retry up to OCR_MAX_ATTEMPTS; corrupt files fail immediately; jobs interrupted by a restart are requeued.</text>
+</svg>

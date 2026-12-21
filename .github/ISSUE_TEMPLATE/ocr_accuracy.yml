@@ -1,0 +1,19 @@
+name: OCR accuracy problem
+description: Wrong or missing text in an OCR result
+labels: [ocr-quality]
+body:
+  - type: markdown
+    attributes: {value: "Please do not upload private or confidential documents. Use a synthetic or public example, or describe the document."}
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Document type
+      options: [Thai text, English text, Mixed Thai/English, Table, Photo of a document, Scanned PDF, Digital PDF]
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: Expected text vs. OCR output}
+    validations: {required: true}
+  - type: textarea
+    id: result
+    attributes: {label: Warnings and page source from the JSON result, description: "pages[].source, pages[].warnings, mean_confidence"}
