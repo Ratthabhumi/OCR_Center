@@ -16,10 +16,11 @@ class Settings(BaseSettings):
     max_upload_mb: int = 50
     max_pages: int = 300
     render_dpi: int = 300
-    default_language: str = "tha+eng"
+    default_language: str = "auto"  # per-image choice between eng and tha+eng
     ocr_timeout_s: int = 180  # per page
     max_attempts: int = 3
     workers: int = 1
+    rate_limit_per_min: int = 240  # per tenant, 0 = off
 
     # Auth: comma separated "apikey:tenant" pairs. Empty = development mode
     # (no auth, single tenant "dev"). Never expose dev mode publicly.
