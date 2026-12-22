@@ -10,7 +10,7 @@ import pytest
 from fpdf import FPDF
 from PIL import Image
 
-from conftest import upload, wait_done
+from conftest import SAMPLES, upload, wait_done
 from ocr_center import mcp_server, pipeline
 from ocr_center.engines import Block, Line, PageOCR
 

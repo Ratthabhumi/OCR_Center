@@ -1,0 +1,27 @@
+# Deployment verification, December 2026
+
+**Result: a clean Docker Compose install works, survives restarts, and can be backed up and restored. This was verified on GitHub's Ubuntu 24.04 machines, not on the owner's Windows PC.** On that PC Docker Desktop was stuck in "starting" (`docker ps` returned HTTP 500), so the local run is still to do.
+
+Every push repeats these steps in [CI](../.github/workflows/ci.yml). First full pass: [run 51149502899](https://github.com/Ratthabhumi/OCR_Center/actions/runs/51149502899).
+
+| Step | How | Result |
+|---|---|---|
+| Clean build and start, empty volumes | `docker compose up -d --build` | Pass |
+| Database created, schema applied at startup | first request succeeds; restart applies it again without error | Pass |
+| Health | `GET /health` | Pass |
+| Image and scanned 2-page PDF, Thai and English | `scripts/smoke_test.sh`, `scripts/check_deployment.py seed` | Pass |
+| REST and MCP return the same text and correction | `check_deployment.py` | Pass |
+| `docker compose down`, then `up` | `smoke_test.sh`: text and correction unchanged | Pass |
+| `docker compose restart` | `check_deployment.py verify`: originals byte-identical, OCR text unchanged, latest correction applied, full correction history, searchable PDF | Pass |
+| Backup, delete all volumes, restore into an empty install | `backup.sh`, `down -v`, `restore.sh`, `verify` | Pass |
+| Restore over an install that has documents | `restore.sh` | Refused, as intended |
+| Configuration through `.env` variables | API keys, port and engine set from the environment | Pass |
+| Crash recovery (`SIGKILL` during a job) | `scripts/verify_e2e.py` | Pass |
+| Build with the optional OpenThai engine | `WITH_OPENTHAI=1`, `OCR_ENGINE=openthai` | Pass |
+
+## Limits
+
+- The published image is still 0.1.0, without these fixes. Until a new release, a pilot must build from the repository: `docker compose up -d --build`.
+- Backups are manual, contain documents in plain form, and stop the app while they run.
+- Upgrading an existing 0.1.0 install was not tested. The schema change only adds a table.
+- Not tested: ARM machines, Docker Desktop on Windows or macOS, more than one app container.

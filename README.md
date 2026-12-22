@@ -245,18 +245,18 @@ claude mcp add --transport http ocr-center http://localhost:8000/mcp
 ```
 
 It also runs over stdio. [docs/mcp.md](docs/mcp.md) has the setup for both.
-Corrections are not available over MCP yet: `document_ocr` returns the OCR text.
+`document_ocr` returns the OCR text and, in `final_text`, the text with corrections.
 
 ## Testing
 
 ```bash
-pytest -q                      # 29 tests, using real PostgreSQL and Tesseract
+pytest -q                      # 46 tests, using real PostgreSQL and Tesseract
 python scripts/verify_e2e.py   # 24 checks against a running service
 ```
 
 GitHub Actions runs both on every push. It also builds the Docker Compose setup,
 processes a file, and checks that the result and a correction are still there after a
-restart. Then it runs the demo mode with 0.1 CPU and 512 MB, the size of Render's free plan.
+restart and after a backup and restore, with two tenants. Then it runs the demo mode with 0.1 CPU and 512 MB, the size of Render's free plan.
 
 The 24 checks cover Thai and English extraction, a 40-page scanned PDF (152 MB peak
 server memory), recovery after a crash, MCP over HTTP and stdio, and tenant isolation. A
@@ -288,10 +288,10 @@ the one setup I made for public access. It deletes uploads and results after 15 
 - With no API keys set, there is no authentication. Docker Compose binds to
   `127.0.0.1` for that reason.
 - Uploads have size and page limits, and original files are never modified.
-- The rate limit covers the REST API only. It is kept in memory, so it is not shared
+- REST and MCP share one rate limit per tenant. It is kept in memory, so it is not shared
   between processes.
 
-HTTPS setup, user accounts, key rotation, tested backups, monitoring and malware
+HTTPS setup, user accounts, key rotation, scheduled backups, monitoring and malware
 scanning are not in place. [SECURITY.md](SECURITY.md) has the full list and explains
 how to report a problem.
 
