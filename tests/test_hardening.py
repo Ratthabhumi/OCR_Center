@@ -3,6 +3,7 @@ docs/security-audit.md)."""
 
 import io
 import json
+import os
 
 import psycopg
 import pytest
@@ -143,3 +144,43 @@ def test_digital_pdf_uses_its_text_layer(client):
     d = wait_done(client, r["id"])
     assert d["status"] == "completed"
     assert client.get(f"/api/documents/{d['id']}/result").json()["result"]["pages"][0]["source"] == "pdf-text-layer"
+
+
+class FakeOriginalEngine:
+    name, reads_original = "fake", True
+
+    def __init__(self, result, fallback):
+        self.result, self.fallback, self.sizes = result, fallback, []
+
+    def recognize(self, image, language):
+        self.sizes.append(image.size)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+@pytest.mark.parametrize("result, engine, warning", [
+    (PageOCR(9, 9, [Block((0, 0, 9, 9), [Line("ok", 95.0, (0, 0, 9, 9))])]), "fake", None),
+    (PageOCR(9, 9, []), "tesseract", "found no text"),
+    (RuntimeError("model crashed"), "tesseract", "failed"),
+])
+def test_second_engine_falls_back_to_tesseract_per_page(result, engine, warning):
+    from ocr_center.engines import get_engine
+
+    fake = FakeOriginalEngine(result, get_engine("tesseract", tessdata_dir=os.environ.get("OCR_TESSDATA_DIR")))
+    path = SAMPLES / "letter_en.jpg"
+    page = pipeline.process_file(path, "image/jpeg", "auto", fake).pages[0]
+    assert fake.sizes == [Image.open(path).size]  # the untouched original
+    assert page["engine"] == engine
+    assert (page["text"] == "ok") if warning is None else (warning in page["warnings"][0] and len(page["text"]) > 100)
+
+
+@pytest.mark.skipif(not os.environ.get("OCR_OPENTHAI_DIR"), reason="the optional OpenThai model is not installed")
+def test_openthai_reads_the_thai_sample(make_client):
+    c = make_client(engine="openthai", openthai_dir=os.environ["OCR_OPENTHAI_DIR"])
+    d = wait_done(c, upload(c, "invoice_scan.jpg")["id"])
+    assert d["status"] == "completed" and d["engine"] == "openthai"
+    page = c.get(f"/api/documents/{d['id']}/result").json()["result"]["pages"][0]
+    assert "ใบแจ้งหนี้" in page["text"] and "55,640.00" in page["text"] and page["engine"] == "openthai"
+    assert all(0 <= x0 < x1 <= page["width"] and 0 <= y0 < y1 <= page["height"]
+               for b in page["blocks"] for ln in b["lines"] for x0, y0, x1, y1 in [ln["bbox"]])

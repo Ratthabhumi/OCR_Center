@@ -216,12 +216,24 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
         else:
             if note:
                 page_warnings.append(f"{note}; used OCR instead")
-            img, steps = preprocess(img)
-            ocr, used_lang, why_lang = recognize_page(img, language, engine)
-            source = "ocr"
-            if (not ocr.lines or (ocr.mean_confidence or 0) < RETRY_BELOW) and img.width < 3000 and img.width * img.height * 4 <= MAX_UPSCALED_PIXELS:
+            source, ocr, page_engine = "ocr", None, engine
+            if getattr(engine, "reads_original", False):
+                img, steps = ImageOps.exif_transpose(img), []
+                used_lang, why_lang = "tha+eng", "the engine reads both languages"
+                try:
+                    ocr = engine.recognize(img, language)
+                except Exception:
+                    log.exception("%s failed on page %s", engine.name, page_no)
+                if ocr is None or not ocr.lines:
+                    page_warnings.append(f"{engine.name} {'failed' if ocr is None else 'found no text'}; used {engine.fallback.name}")
+                    ocr, page_engine = None, engine.fallback
+            if ocr is None:
+                img, steps = preprocess(img)
+                ocr, used_lang, why_lang = recognize_page(img, language, page_engine)
+            own_scaling = getattr(page_engine, "reads_original", False)
+            if not own_scaling and (not ocr.lines or (ocr.mean_confidence or 0) < RETRY_BELOW) and img.width < 3000 and img.width * img.height * 4 <= MAX_UPSCALED_PIXELS:
                 big = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
-                retry, rl, rw = recognize_page(big, used_lang, engine)
+                retry, rl, rw = recognize_page(big, used_lang, page_engine)
                 big.close()
                 if len(retry.lines) > len(ocr.lines) or (retry.mean_confidence or 0) > (ocr.mean_confidence or 0) + 5:
                     ocr, steps = retry, steps + ["retry_upscale_x2"]
@@ -234,6 +246,7 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
             page_warnings.append(f"low OCR confidence ({conf})")
         warnings += [f"page {page_no}: {w}" for w in page_warnings]
         pages.append(_page_dict(page_no, source, steps, ocr, page_warnings, used_lang, why_lang))
+        pages[-1]["engine"] = page_engine.name if source == "ocr" else None
         log.info("page %s done (%s, conf=%s)", page_no, source, conf)
 
     text = "\n\n".join(p["text"] for p in pages).strip()

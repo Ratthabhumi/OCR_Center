@@ -77,3 +77,33 @@ jobs:
           test "$(docker compose exec -T db psql -U ocr -d demo -Atc 'SELECT count(*) FROM documents')" = 0
       - if: failure()
         run: docker compose logs; docker logs demo
+
+  openthai:
+    runs-on: ubuntu-24.04
+    env:
+      WITH_OPENTHAI: 1
+      OCR_ENGINE: openthai
+      OCR_API_KEYS: key-a:tenant-a,key-b:tenant-b
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build with the optional engine and start
+        run: docker compose up -d --build
+      - name: Two tenants, corrections and restart with OpenThai
+        run: |
+          python3 scripts/check_deployment.py seed http://localhost:8000 /tmp/state.json
+          docker compose restart
+          python3 scripts/check_deployment.py verify http://localhost:8000 /tmp/state.json
+          curl -fsS http://localhost:8000/health
+      - name: The Thai sample is read correctly
+        run: |
+          docker compose exec -T app python - <<'PY'
+          from pathlib import Path
+          from ocr_center.engines import get_engine
+          from ocr_center.pipeline import process_file
+          engine = get_engine("openthai", model_dir="/opt/openthai", fallback=get_engine("tesseract"))
+          page = process_file(Path("samples/invoice_scan.jpg"), "image/jpeg", "auto", engine).pages[0]
+          assert page["engine"] == "openthai" and "ใบแจ้งหนี้" in page["text"] and "55,640.00" in page["text"], page["text"]
+          print("ok", page["mean_confidence"])
+          PY
+      - if: failure()
+        run: docker compose logs

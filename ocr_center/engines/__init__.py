@@ -52,4 +52,8 @@ def get_engine(name: str = "tesseract", **kwargs) -> OCREngine:
         from .tesseract import TesseractEngine
 
         return TesseractEngine(**kwargs)
+    if name == "openthai":
+        from .openthai import OpenThaiEngine
+
+        return OpenThaiEngine(**kwargs)
     raise ValueError(f"unknown OCR engine: {name}")
