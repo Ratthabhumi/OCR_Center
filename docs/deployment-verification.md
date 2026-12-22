@@ -1,6 +1,8 @@
 # Deployment verification, December 2026
 
-**Result: a clean Docker Compose install works, survives restarts, and can be backed up and restored. This was verified on GitHub's Ubuntu 24.04 machines, not on the owner's Windows PC.** On that PC Docker Desktop was stuck in "starting" (`docker ps` returned HTTP 500), so the local run is still to do.
+**Result: a clean Docker Compose install works, survives restarts, and can be backed up and restored.** Verified on the owner's Windows 11 PC (Docker Desktop 4.97.0, engine 29.9.2, scripts run in Git Bash) and on GitHub's Ubuntu 24.04 machines.
+
+On the PC I used a clean clone, a separate project name and port 8200, so the owner's existing install was not touched. It covered the build, start, two tenants, restart, backup, volume removal and restore. The other rows were checked in CI only.
 
 Every push repeats these steps in [CI](../.github/workflows/ci.yml). First full pass: [run 51149502899](https://github.com/Ratthabhumi/OCR_Center/actions/runs/51149502899).
 
@@ -24,4 +26,5 @@ Every push repeats these steps in [CI](../.github/workflows/ci.yml). First full 
 - The published image is still 0.1.0, without these fixes. Until a new release, a pilot must build from the repository: `docker compose up -d --build`.
 - Backups are manual, contain documents in plain form, and stop the app while they run.
 - Upgrading an existing 0.1.0 install was not tested. The schema change only adds a table.
-- Not tested: ARM machines, Docker Desktop on Windows or macOS, more than one app container.
+- Not tested: ARM machines, macOS, more than one app container.
+- Windows clones used to get CRLF line endings, which would break the shell scripts in bash. `.gitattributes` now keeps them LF.
