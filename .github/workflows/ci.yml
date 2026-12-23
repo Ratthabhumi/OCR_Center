@@ -72,16 +72,22 @@ jobs:
           python3 scripts/check_deployment.py verify http://localhost:8200 /tmp/state.json
           scripts/backup.sh /tmp/backup
           docker compose down -v
+          scripts/restore.sh --check /tmp/backup
           scripts/restore.sh /tmp/backup
           python3 scripts/check_deployment.py verify http://localhost:8200 /tmp/state.json
           if scripts/restore.sh /tmp/backup; then echo "restore overwrote an install with documents"; exit 1; fi
           docker compose down -v
+      - name: Upgrade the released 0.1.0, and restore its backup into this version
+        env:
+          OCR_PORT: 8300
+          COMPOSE_PROJECT_NAME: upgrade
+        run: scripts/check_upgrade.sh 0.1.0
       - name: Public demo mode at Render's free size (0.1 CPU, 512 MB)
         run: |
           docker compose exec -T db createdb -U ocr demo
           docker run -d --name demo --network "$(docker compose ps -q db | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')" \
             --cpus 0.1 --memory 512m --memory-swap 512m -p 127.0.0.1:8100:10000 -e PORT=10000 -e OCR_DEMO_MODE=true \
-            -e OCR_DATABASE_URL=postgresql://ocr:ocr-local-dev@db:5432/demo ghcr.io/ratthabhumi/ocr_center:0.1.0
+            -e OCR_DATABASE_URL=postgresql://ocr:ocr-local-dev@db:5432/demo ghcr.io/ratthabhumi/ocr_center:0.2.0
           python3 scripts/check_demo.py http://localhost:8100
           docker stop demo
           test "$(docker inspect -f '{{.State.OOMKilled}}' demo)" = false

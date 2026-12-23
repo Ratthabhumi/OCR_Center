@@ -4,3 +4,7 @@ __pycache__/
 data/
 .pytest_cache/
 .env
+
+# Backups hold private documents
+db.dump
+files.tar

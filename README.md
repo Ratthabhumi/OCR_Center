@@ -15,9 +15,9 @@
   <img src="https://img.shields.io/badge/license-evaluation%20only-64748b" alt="License: evaluation only">
 </p>
 
-OCR_Center extracts text and structured data from screenshots, photographed
-slides, chat and social media images, charts, infographics, and scanned or
-digital PDFs. It has a web UI, a REST API and MCP tools.
+OCR_Center reads the text in screenshots, photographed slides, chat and social media
+images, charts, infographics, and scanned or digital PDFs. People can check that text
+against the original and correct it. It has a web UI, a REST API and MCP tools.
 
 **[Try the live demo](https://ocr-center-demo.onrender.com)** ·
 **[Download the latest release](https://github.com/Ratthabhumi/OCR_Center/releases)** ·
@@ -56,13 +56,16 @@ files in `samples/`.
 - **Input:** JPEG, PNG, WEBP, TIFF, BMP and PDF. The file type is checked from the
   file's contents, not its extension.
 - **Output:** plain text, Markdown, JSON and searchable PDF. The JSON has pages,
-  blocks and lines, with a confidence score and bounding box for each OCR line.
+  blocks and lines, with a confidence score and bounding box for each OCR line. The
+  searchable PDF has the same text as the web page, corrections included.
 - **Language selection:** `auto` by default, or a fixed language per upload.
 - **Review:** the original and its text sit side by side. Selecting a line marks its place
   in the original and shows that strip of the image above the text.
 - **Corrections:** I can edit the text of any page in the web UI or over REST. The
   correction is stored separately, so the OCR output is still there to compare or
   go back to.
+- **Reading again:** a document can be read again, for example with another engine. The
+  earlier OCR result is kept, and saved corrections stay in use.
 - **Search:** Thai and English substring search that ignores spacing. It covers
   OCR text, corrections and file names.
 - **Quality status:** a finished document is marked `completed`,
@@ -126,7 +129,7 @@ without changing the API. OpenThai OCR Text is available as an optional second e
 | API | Python 3.11+, FastAPI | Generates the OpenAPI docs from the code |
 | Database | PostgreSQL 16 | Holds metadata, results and the job queue, so I don't need Redis or Celery |
 | Search | `pg_trgm` on text with spaces removed | Thai has no spaces between words, so word-based search does not work well |
-| PDF | pypdfium2, OCRmyPDF | pypdfium2 reads and renders pages; OCRmyPDF builds the searchable PDF |
+| PDF | pypdfium2, pikepdf, img2pdf | pypdfium2 reads and renders pages; the other two put the stored text behind the original pages |
 | Web UI | Plain JavaScript modules and one style sheet | No build step and no packages to update |
 | Files | Local disk | Enough for one machine; storage sits behind an interface if that changes |
 
@@ -149,7 +152,7 @@ person**, so these numbers are provisional. Neither set has invoices, forms or p
 With Docker, download `docker-compose.yml` from the
 [releases page](https://github.com/Ratthabhumi/OCR_Center/releases) into an empty folder and run
 `docker compose up -d`. [docs/install.md](docs/install.md) covers settings, upgrades and
-removal.
+removal, and the [operator guide](docs/operations.md) backups and troubleshooting.
 
 From source, also with Docker:
 
@@ -229,16 +232,16 @@ It also runs over stdio. [docs/mcp.md](docs/mcp.md) has the setup for both.
 ## Testing
 
 ```bash
-pytest -q                      # 56 tests, using real PostgreSQL and Tesseract
+pytest -q                      # 72 tests, using real PostgreSQL and Tesseract
 python scripts/verify_e2e.py   # 24 checks against a running service
 python scripts/check_ui.py http://localhost:8000   # the web UI in a real browser (pip install -e '.[ui]')
 ```
 
 GitHub Actions runs both on every push. It also builds the Docker Compose setup,
 processes a file, and checks that the result and a correction are still there after a
-restart and after a backup and restore, with two tenants. Then it runs the demo mode with 0.1 CPU and 512 MB, the size of Render's free plan.
+restart, after a backup and restore, and after an upgrade from 0.1.0, with two tenants. Then it runs the demo mode with 0.1 CPU and 512 MB, the size of Render's free plan.
 
-The 24 checks cover Thai and English extraction, a 40-page scanned PDF (152 MB peak
+The 24 checks cover Thai and English extraction, a 40-page scanned PDF (174 MB peak
 server memory), recovery after a crash, MCP over HTTP and stdio, and tenant isolation. A
 recorded run is in [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
@@ -251,6 +254,8 @@ the software works. They do not show how accurate it is on real documents.
   text no person has checked. I have no figures for paper scans, invoices or forms.
 - Tesseract struggles with small text, busy or dark screenshots, angled photos,
   formulas and charts.
+- It does not pick out fields such as invoice number, vendor, date or total. The JSON
+  describes where text is on the page, not what it means.
 - Tables come out as lines of text. There is no table extraction.
 - There is no deskew, perspective correction or screen cropping.
 - Handwriting is not supported.
@@ -271,8 +276,8 @@ the one setup I made for public access. It deletes uploads and results after 15 
 - REST and MCP share one rate limit per tenant. It is kept in memory, so it is not shared
   between processes.
 
-HTTPS setup, user accounts, key rotation, scheduled backups, monitoring and malware
-scanning are not in place. [SECURITY.md](SECURITY.md) has the full list and explains
+HTTPS setup, user accounts, key rotation, monitoring and malware scanning are not in
+place. Backups run only when the operator starts or schedules them, and are not encrypted. [SECURITY.md](SECURITY.md) has the full list and explains
 how to report a problem.
 
 ## Project ownership and credits
@@ -285,7 +290,7 @@ run and validate it on my own machine.
 I built this with AI assistance. Claude (Anthropic) wrote much of the code under my
 direction, which is why it appears in the commit history.
 
-It depends on Tesseract, OCRmyPDF, PDFium, FastAPI, the MCP Python SDK, psycopg and
+It depends on Tesseract, PDFium, pikepdf, img2pdf, FastAPI, the MCP Python SDK, psycopg and
 PostgreSQL. Changes are listed in [CHANGELOG.md](CHANGELOG.md), and the branch naming rules are
 in [CONTRIBUTING.md](CONTRIBUTING.md).
 

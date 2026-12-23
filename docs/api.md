@@ -43,13 +43,14 @@ Typical statuses: `400` text that cannot be stored, `401` missing or invalid key
 | `GET` | `/api/documents/{id}/result.txt` | Plain text |
 | `GET` | `/api/documents/{id}/original` | Original file, byte-for-byte |
 | `GET` | `/api/documents/{id}/pages/{page}/image` | One page of the original as a JPEG preview, at most 2000 pixels on its longer side |
-| `GET` | `/api/documents/{id}/searchable.pdf` | PDF with an OCR text layer (OCRmyPDF, cached) |
+| `GET` | `/api/documents/{id}/searchable.pdf` | The original pages with the current text, corrections included, as an invisible layer. `422` when the file is protected or damaged |
 | `PUT` | `/api/documents/{id}/pages/{page}/correction` | Save a correction for one page. JSON body: `text`, optional `status` (`HUMAN_VERIFIED` or `NEEDS_SOURCE_VERIFICATION`). The OCR output is not changed |
 | `DELETE` | `/api/documents/{id}/pages/{page}/correction` | Remove the correction |
 | `GET` | `/api/documents/{id}/corrections/history` | Every correction saved or removed, oldest first: `page`, `action`, `text`, `status`, `created_at`, and the `machine_text` it applied to |
-| `POST` | `/api/documents/{id}/reprocess` | Queue OCR again, optionally with another `language` |
+| `POST` | `/api/documents/{id}/reprocess` | Queue OCR again, optionally with another `language`. Corrections stay. If it fails, the earlier result stays and `error` says why |
+| `GET` | `/api/documents/{id}/result/history` | The OCR results that reprocessing replaced, oldest first: `version`, `engine`, `language`, `created_at`, `replaced_at` and the full `result` |
 | `DELETE` | `/api/documents/{id}` | Delete metadata, result and stored files |
-| `GET` | `/health` | Database state, engine and version, installed languages, auth mode |
+| `GET` | `/health` | Version, database state, engine and version, installed languages, auth mode |
 
 A completed document has a `review` field. `needs_review`: a page was flagged, or has an OCR warning
 that no person has checked. `verified`: a person checked every page. `unverified`: anything else.
@@ -67,6 +68,9 @@ curl -s -o original.jpg $BASE/api/documents/$id/original
 ```
 
 ## Structured result
+
+The structure is that of the page: where each line is and how sure the engine was. It does not say
+what a line means, so there are no fields such as invoice number or total.
 
 `GET /api/documents/{id}/result` returns `result` with one entry per page.
 Each page records its `source` (`pdf-text-layer` or `ocr`), mean confidence,

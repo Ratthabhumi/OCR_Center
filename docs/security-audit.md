@@ -51,6 +51,14 @@ Severity assumes a private install. "Reproduced" means a test failed on the old 
 
 `pip-audit` found only the Pillow entry above among the installed packages.
 
+### Checked again for 0.2.0
+
+- The new `GET /result/history` is tenant-scoped: another tenant gets 404 (tests and `scripts/check_deployment.py`).
+- The searchable PDF is now written in-process by pikepdf and img2pdf instead of a separate OCRmyPDF process. A damaged file ends in a 422 response. Cached copies live in the document's own folder and are deleted with it.
+- A document that keeps crashing the service is given up after `OCR_MAX_ATTEMPTS` starts. Before, it was tried again at every start.
+- `scripts/verify_reference.py` shows private benchmark pages in a browser. It listens on 127.0.0.1 and refuses other host names (test).
+- `backup.sh` makes its folder readable by its owner only (not on Windows). Backups are not encrypted.
+
 ## Before public use
 
-Needed and not done: user accounts or OAuth, key management, HTTPS, quotas, monitoring and alerting, scheduled off-machine backups, a retention and privacy policy (PDPA), and an independent review.
+Needed and not done: user accounts or OAuth, key management, HTTPS, quotas, monitoring and alerting, encrypted off-machine backups, a retention and privacy policy (PDPA), and an independent review.

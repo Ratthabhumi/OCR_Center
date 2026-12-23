@@ -105,7 +105,7 @@ def text_layer_is_usable(text: str) -> tuple[bool, str]:
 
 
 def _iter_pdf_pages(path: Path, dpi: int, max_pages: int, max_pixels: int) -> Iterator[tuple[int, str | None, str, Image.Image | None]]:
-    pdf, n = _open_pdf(path)
+    pdf, n = open_pdf(path)
     try:
         if n == 0:
             raise ProcessingError("PDF has no pages")
@@ -120,7 +120,7 @@ def _iter_pdf_pages(path: Path, dpi: int, max_pages: int, max_pixels: int) -> It
             pdf.close()
 
 
-def _open_pdf(path: Path) -> tuple[pdfium.PdfDocument, int]:
+def open_pdf(path: Path) -> tuple[pdfium.PdfDocument, int]:
     with PDFIUM_LOCK:
         try:
             pdf = pdfium.PdfDocument(str(path))

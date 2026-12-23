@@ -5,6 +5,10 @@
 DIR holds pages/pNN.png, gt.json and meta.json, as in scripts/benchmark.py, whose metrics
 are reused. Everything stays on this machine; `typhoon` talks to a llama-server on localhost.
 Outputs contain private text, so keep --out out of git.
+
+Pages whose reference a person checked (scripts/verify_reference.py) and the others are summed up
+apart and never together. Run it again with the same --out after checking more pages: finished
+pages are not read again, only scored against the current reference.
 """
 
 import argparse
@@ -23,6 +27,7 @@ from pathlib import Path
 import psutil
 from benchmark import THAI, line_metrics, order_score, squash
 from PIL import Image
+from verify_reference import statuses
 
 # Prompt from the Typhoon OCR V2 model card, unchanged.
 TYPHOON_PROMPT = """- Extract layout information from the provided PDF image.
@@ -142,13 +147,32 @@ def ratio(a, b):
     return round(a / b, 4) if b else None
 
 
+def score(reference: str, text: str) -> dict:
+    e, c, te, tc, we, ww, pos = line_metrics(reference, text)
+    oo, ot = order_score(pos)
+    lines = sum(len(squash(ln)) >= 2 for ln in reference.split("\n"))
+    return dict(line_cer=ratio(e, c), order=ratio(oo, ot), chars=len(squash(text)), thai=bool(THAI.search(reference)),
+                n=dict(e=e, c=c, te=te, tc=tc, we=we, ww=ww, oo=oo, ot=ot, missing=lines - len(pos), lines=lines))
+
+
+def report(rows: list[dict]) -> dict:
+    """One block per verification status, each split by language and by category."""
+    out = {}
+    for status in ("verified", "unverified"):
+        mine = [r for r in rows if r["reference"] == status]
+        out[status] = dict(summarise(mine), **{f"by_{by}": {g: summarise([r for r in mine if r[by] == g]) for g in sorted({r[by] for r in mine})}
+                                               for by in ("lang", "category")}) if mine else {"pages": 0}
+    return out
+
+
 def summarise(rows: list[dict]) -> dict:
-    t = {k: sum(r["n"][k] for r in rows) for k in ("e", "c", "te", "tc", "we", "ww", "oo", "ot")}
+    t = {k: sum(r["n"][k] for r in rows) for k in ("e", "c", "te", "tc", "we", "ww", "oo", "ot", "missing", "lines")}
     secs = sorted(r["seconds"] for r in rows)
     out = {
         "pages": len(rows), "line_cer": ratio(t["e"], t["c"]), "thai_line_cer": ratio(t["te"], t["tc"]),
         "non_thai_line_cer": ratio(t["e"] - t["te"], t["c"] - t["tc"]), "latin_word_miss": ratio(t["we"], t["ww"]),
-        "reading_order": ratio(t["oo"], t["ot"]), "median_page_line_cer": statistics.median(r["line_cer"] for r in rows),
+        "reading_order": ratio(t["oo"], t["ot"]), "median_page_line_cer": statistics.median([r["line_cer"] for r in rows if r["line_cer"] is not None] or [0]),
+        "missing_lines": ratio(t["missing"], t["lines"]),
         "empty_rate": ratio(sum(r["chars"] == 0 for r in rows), len(rows)), "failure_rate": ratio(sum(bool(r["error"]) for r in rows), len(rows)),
         "output_to_gt_chars": ratio(sum(r["chars"] for r in rows), t["c"]),
         "seconds_median": round(statistics.median(secs), 2), "seconds_p95": secs[math.ceil(0.95 * len(secs)) - 1],
@@ -181,11 +205,12 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     mem = PeakRSS(pid)
     mem.start()
-    rows = []
+    rows, status = [], statuses(args.set)
     for k in keys:
         f = args.out / f"p{int(k):02d}.json"
         if f.exists():  # resume an interrupted run
-            rows.append(json.loads(f.read_text(encoding="utf-8"))["row"])
+            old = json.loads(f.read_text(encoding="utf-8"))
+            rows.append({**old["row"], **score(gt[k], old["text"]), "reference": status[k], "scored_only": True})
             continue
         text, boxes, extra, error = "", [], None, ""
         t0 = time.perf_counter()
@@ -194,20 +219,19 @@ def main() -> int:
         except Exception as e:
             error = f"{type(e).__name__}: {e}"[:300]
         secs = round(time.perf_counter() - t0, 2)
-        e, c, te, tc, we, ww, pos = line_metrics(gt[k], text)
-        oo, ot = order_score(pos)
-        row = dict(page=int(k), lang=meta[k]["lang"], category=meta[k]["category"], line_cer=ratio(e, c), order=ratio(oo, ot),
-                   chars=len(squash(text)), thai=bool(THAI.search(gt[k])), seconds=secs, error=error,
-                   n=dict(e=e, c=c, te=te, tc=tc, we=we, ww=ww, oo=oo, ot=ot))
+        row = dict(page=int(k), lang=meta[k]["lang"], category=meta[k]["category"], seconds=secs, error=error, reference=status[k],
+                   **score(gt[k], text))
         rows.append(row)
         f.write_text(json.dumps(dict(row=row, text=text, boxes=boxes, extra=extra), ensure_ascii=False, indent=1), encoding="utf-8")
         print(k, row["line_cer"], secs, error, flush=True)
     mem.stop = True
-    langs = sorted({r["lang"] for r in rows})
-    summary = dict(engine=label, set=args.set.name, all=summarise(rows), peak_rss_mb=round(mem.peak / 2**20),
-                   by_lang={g: summarise([r for r in rows if r["lang"] == g]) for g in langs})
+    last = args.out / "summary.json"
+    ran = any(not r.pop("scored_only", False) for r in rows)
+    peak = round(mem.peak / 2**20) if ran or not last.exists() else json.loads(last.read_text(encoding="utf-8")).get("peak_rss_mb")
+    summary = dict(engine=label, set=args.set.name, peak_rss_mb=peak, reference=report(rows))
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False))
+    print(f"reference checked by a person: {summary['reference']['verified']['pages']} of {len(rows)} pages. Results on the others are provisional.")
     return 0
 
 

@@ -13,5 +13,5 @@ Demo mode (`OCR_DEMO_MODE`) is the only configuration meant for public access. I
 
 Not done (blockers before a normal install is exposed publicly):
 - No HTTPS/reverse-proxy config. API keys live in an environment variable; no rotation or per-user accounts. MCP has no OAuth.
-- Backups are manual (`scripts/backup.sh`, tested in CI), not scheduled or off-machine. No metrics or alerting; logs are plain stdout.
+- Backups run only when the operator starts or schedules them (`scripts/backup.sh`, tested in CI), and are not encrypted. No metrics or alerting; logs are plain stdout.
 - The rate limiter is per process (not shared across replicas). No upload virus scanning or retention policy.

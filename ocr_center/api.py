@@ -1,6 +1,7 @@
 """FastAPI app: REST API, web UI and the MCP endpoint (/mcp) in one process."""
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib import resources
@@ -14,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import demo, mcp_server
+from . import __version__, demo, mcp_server
 from .app_factory import build_service
 from .auth import tenant_from_headers
 from .config import Settings, get_settings
@@ -70,7 +71,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
 
     app = FastAPI(
         title="OCR_Center",
-        version="0.1.0",
+        version=__version__,
         description="Thai/English document OCR and storage. Auth: `Authorization: Bearer <key>` "
         "(not required in development mode).",
         lifespan=lifespan,
@@ -140,6 +141,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             conn.execute("SELECT 1")
         return {
             "status": "ok",
+            "version": __version__,
+            **({"commit": commit} if (commit := os.environ.get("RENDER_GIT_COMMIT")) else {}),  # set by Render, for the demo
             "database": "ok",
             "engine": {"name": service.engine.name, "version": service.engine.version()},
             "languages": sorted(service._languages or []),
@@ -223,9 +226,9 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
 
     @app.get("/api/documents/{doc_id}/searchable.pdf", tags=["results"], response_class=FileResponse)
     def get_searchable_pdf(t: Tenant, doc_id: str) -> FileResponse:
-        """PDF with an invisible OCR text layer (built on first request with OCRmyPDF, then cached)."""
+        """The original with the current text, corrections included, as an invisible layer. Built on first request."""
         doc = service.get(t, doc_id)
-        if guard:  # OCRmyPDF would run next to the worker and does not fit in the demo's memory
+        if guard:  # it would run next to the worker, which already needs most of the demo's memory
             raise ServiceError(403, "demo_disabled", "searchable PDF is off in the demo; it works in a local install")
         path = service.searchable_pdf(t, doc_id)
         name = doc["filename"].rsplit(".", 1)[0] + ".searchable.pdf"
@@ -247,9 +250,15 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         """Every correction saved or removed, oldest first, with the OCR text it applied to."""
         return service.correction_history(t, doc_id)
 
+    @app.get("/api/documents/{doc_id}/result/history", tags=["results"])
+    def get_result_history(t: Tenant, doc_id: str) -> list[dict]:
+        """The OCR results that reprocessing replaced, oldest first, each as complete as `result`."""
+        return service.result_history(t, doc_id)
+
     @app.post("/api/documents/{doc_id}/reprocess", status_code=202, tags=["documents"])
     def reprocess(t: JobTenant, doc_id: str, language: str | None = Query(None)) -> dict:
-        """Queue the document for OCR again (e.g. after a failure, or with another language)."""
+        """Queue the document for OCR again (e.g. after a failure, or with another language).
+        The replaced result stays in /result/history. Corrections stay in place."""
         return service.reprocess(t, doc_id, language)
 
     @app.delete("/api/documents/{doc_id}", status_code=204, tags=["documents"])

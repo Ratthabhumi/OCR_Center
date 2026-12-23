@@ -39,9 +39,10 @@ and there is no formal SLA.
 - Per-tenant quotas, and a rate limiter shared between replicas (a per-process request limit exists)
 - HTTPS termination / reverse-proxy deployment configuration
 - User accounts, OAuth, key rotation and management (keys live in an environment variable)
-- Scheduled or off-machine backups (manual backup and restore scripts exist and are tested in CI)
+- Backup encryption, and backups that schedule themselves (the scripts are tested in CI; the
+  [operator guide](docs/operations.md) shows how to schedule them)
 - Structured audit logging, metrics and alerting
-- Malware scanning of uploads, retention policy
+- Malware scanning of uploads, automatic retention limits
 - Independent security review
 
 ## Configuration advice
@@ -50,3 +51,12 @@ and there is no formal SLA.
   other than your own machine. Never commit `.env`.
 - Change the default `OCR_DB_PASSWORD` in `docker-compose.yml` environments you
   share with others.
+- An API key identifies a team, not a person. It does not expire. To withdraw one, remove it from
+  `OCR_API_KEYS` and run `docker compose up -d`.
+- Use HTTPS (a reverse proxy) as soon as the service is reachable from another machine.
+
+## Documents and personal data
+
+Documents stay on the machine that runs OCR_Center, unencrypted, until someone deletes them. Deleting a
+document removes its file, all results and corrections, but not copies in backups. Backups are not
+encrypted either. See [the operator guide](docs/operations.md#personal-data).
