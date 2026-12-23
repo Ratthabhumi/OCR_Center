@@ -45,7 +45,7 @@ At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen bef
 
 - Typhoon used about 2.4 GB of memory for a 0.8B model. It had no failures and no cut-off answers.
 - On one slide it skipped the labels inside a picture (27% error against OpenThai's 1%).
-- Its times are pessimistic: the PC was in use, and an earlier part of the run overlapped with Docker. A GPU would change the picture.
+- Its times are pessimistic: the PC was in use and Docker containers were running. A GPU would change the picture.
 
 ## Tables, boxes and models not run
 
