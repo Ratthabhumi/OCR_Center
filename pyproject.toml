@@ -22,6 +22,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "rapidfuzz>=3", "fpdf2>=2.8", "uharfbuzz>=0.40"]
 
+# Runtime of the optional OpenThai engine; the model comes from scripts/fetch_openthai.py
+openthai = ["numpy>=2,<3", "opencv-python-headless>=4.8", "pyclipper>=1.3", "openvino>=2024"]
+
 [project.scripts]
 ocr-center = "ocr_center.__main__:main"
 ocr-center-mcp = "ocr_center.mcp_server:main"

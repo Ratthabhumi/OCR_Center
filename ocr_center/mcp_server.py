@@ -47,7 +47,9 @@ def _ctx(ctx: Context) -> tuple[DocumentService, str]:
     if headers is None:  # stdio: the operator who launched the process chose the tenant
         return state.service, state.stdio_tenant
     try:
-        return state.service, tenant_from_headers(headers, state.settings)
+        tenant = tenant_from_headers(headers, state.settings)
+        state.service.check_rate(tenant)
+        return state.service, tenant
     except ServiceError as e:
         raise ToolError(e.message) from None
 
@@ -125,12 +127,15 @@ def document_ocr(ctx: Context, document_id: str, format: str = "text") -> dict:
     """Get the OCR result of a completed document.
 
     `format`: "text" (plain text), "markdown", or "json" (pages, blocks, lines,
-    confidence scores and bounding boxes).
+    confidence scores and bounding boxes). These hold the unchanged OCR output.
+    `final_text` has human corrections applied; `corrected_pages` lists those pages.
+    Prefer `final_text` when `corrected_pages` is not empty.
     """
     service, tenant = _ctx(ctx)
     res = _call(service.get_result, tenant, document_id)
     out = {"document_id": document_id, "filename": res["document"]["filename"],
-           "sha256": res["document"]["sha256"], "warnings": res["document"]["warnings"]}
+           "sha256": res["document"]["sha256"], "warnings": res["document"]["warnings"],
+           "corrected_pages": [c["page"] for c in res["corrections"]], "final_text": res["final_text"]}
     if format == "markdown":
         out["markdown"] = res["markdown"]
     elif format == "json":

@@ -1,4 +1,4 @@
-"""ASGI middleware: request body limit, and response headers for the public demo."""
+"""ASGI middleware: request body limit, response headers, and the host check for installs without keys."""
 
 from fastapi import HTTPException
 from starlette.datastructures import MutableHeaders
@@ -32,7 +32,25 @@ class BodyLimit:
         await self.app(scope, limited, send)
 
 
-class DemoHeaders:
+class LocalHostOnly:
+    """Development mode has no authentication, so a web page that rebinds its own host
+    name to 127.0.0.1 could read every document. Accept only names of this machine."""
+
+    def __init__(self, app, extra_hosts: list[str]):
+        self.app = app
+        self.allowed = {"localhost", "127.0.0.1", "[::1]", *(h.lower() for h in extra_hosts)}
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            host = dict(scope["headers"]).get(b"host", b"").decode("latin-1").lower()
+            name = host if host.endswith("]") else host.rpartition(":")[0] or host
+            if name not in self.allowed and host not in self.allowed:
+                error = {"error": {"code": "host_not_allowed", "message": "without API keys only localhost is served; see OCR_ALLOWED_HOSTS"}}
+                return await JSONResponse(error, 403)(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
+class SecurityHeaders:
     CSP = (
         "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
         "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"

@@ -28,7 +28,6 @@ Metrics (all computed here, nothing hand-entered):
 import argparse
 import json
 import re
-import resource
 import statistics
 import sys
 import time
@@ -89,6 +88,8 @@ def order_score(positions: list[int]) -> tuple[int, int]:
 
 
 def main() -> int:
+    import resource  # Unix only; the metric functions above are also used on Windows
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--set", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)

@@ -24,7 +24,7 @@ All errors share one shape:
 {"error": {"code": "not_found", "message": "document not found"}}
 ```
 
-Typical statuses: `401` missing or invalid key, `404` unknown document,
+Typical statuses: `400` text that cannot be stored, `401` missing or invalid key, `403` without API keys, a host name other than localhost, `404` unknown document,
 `413` upload too large, `415` unsupported file type, `422` invalid request,
 `429` rate limit reached.
 
@@ -44,6 +44,7 @@ Typical statuses: `401` missing or invalid key, `404` unknown document,
 | `GET` | `/api/documents/{id}/searchable.pdf` | PDF with an OCR text layer (OCRmyPDF, cached) |
 | `PUT` | `/api/documents/{id}/pages/{page}/correction` | Save a correction for one page. JSON body: `text`, optional `status` (`HUMAN_VERIFIED` or `NEEDS_SOURCE_VERIFICATION`). The OCR output is not changed |
 | `DELETE` | `/api/documents/{id}/pages/{page}/correction` | Remove the correction |
+| `GET` | `/api/documents/{id}/corrections/history` | Every correction saved or removed, oldest first: `page`, `action`, `text`, `status`, `created_at`, and the `machine_text` it applied to |
 | `POST` | `/api/documents/{id}/reprocess` | Queue OCR again, optionally with another `language` |
 | `DELETE` | `/api/documents/{id}` | Delete metadata, result and stored files |
 | `GET` | `/health` | Database state, engine and version, installed languages, auth mode |
