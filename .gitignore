@@ -8,3 +8,6 @@ data/
 # Backups hold private documents
 db.dump
 files.tar
+
+# Its license limits redistribution; see docs/ui-engineering-skills-setup.md
+.claude/skills/transitions-dev/
