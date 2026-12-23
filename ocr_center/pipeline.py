@@ -23,6 +23,7 @@ IMAGE_MIMES = {"image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp
 LOW_CONFIDENCE = 60.0
 NOISE_THRESHOLD = 3.5  # mean |img - median3(img)|; scanned speckle noise scores >5
 MIN_OCR_WIDTH = 1600  # upscale small images (phone screenshots, low-dpi scans)
+MAX_UPSCALED_PIXELS = 60_000_000  # ...but not very tall ones: x2 or x3 would need gigabytes
 AUTO_INVERT = False  # tested on the RawData screenshots: no gain (line CER 0.149 vs 0.147), so off by default
 DARK_MEAN = 110  # mean grey level below which a page is treated as dark-mode
 
@@ -65,11 +66,11 @@ def preprocess(img: Image.Image) -> tuple[Image.Image, list[str]]:
     if AUTO_INVERT and ImageStat.Stat(img).mean[0] < DARK_MEAN:
         img = ImageOps.invert(img)
         steps.append("invert_dark")
-    if img.width < MIN_OCR_WIDTH:
-        factor = 2 if img.width * 2 >= MIN_OCR_WIDTH else 3
+    factor = 2 if img.width * 2 >= MIN_OCR_WIDTH else 3
+    if img.width < MIN_OCR_WIDTH and img.width * img.height * factor**2 <= MAX_UPSCALED_PIXELS:
         img = img.resize((img.width * factor, img.height * factor), Image.LANCZOS)
         steps.append(f"upscale_x{factor}")
-    else:
+    elif img.width >= MIN_OCR_WIDTH:
         med = img.filter(ImageFilter.MedianFilter(3))
         noise = ImageStat.Stat(ImageChops.difference(img, med)).mean[0]
         if noise > NOISE_THRESHOLD:
@@ -215,12 +216,24 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
         else:
             if note:
                 page_warnings.append(f"{note}; used OCR instead")
-            img, steps = preprocess(img)
-            ocr, used_lang, why_lang = recognize_page(img, language, engine)
-            source = "ocr"
-            if (not ocr.lines or (ocr.mean_confidence or 0) < RETRY_BELOW) and img.width < 3000:
+            source, ocr, page_engine = "ocr", None, engine
+            if getattr(engine, "reads_original", False):
+                img, steps = ImageOps.exif_transpose(img), []
+                used_lang, why_lang = "tha+eng", "the engine reads both languages"
+                try:
+                    ocr = engine.recognize(img, language)
+                except Exception:
+                    log.exception("%s failed on page %s", engine.name, page_no)
+                if ocr is None or not ocr.lines:
+                    page_warnings.append(f"{engine.name} {'failed' if ocr is None else 'found no text'}; used {engine.fallback.name}")
+                    ocr, page_engine = None, engine.fallback
+            if ocr is None:
+                img, steps = preprocess(img)
+                ocr, used_lang, why_lang = recognize_page(img, language, page_engine)
+            own_scaling = getattr(page_engine, "reads_original", False)
+            if not own_scaling and (not ocr.lines or (ocr.mean_confidence or 0) < RETRY_BELOW) and img.width < 3000 and img.width * img.height * 4 <= MAX_UPSCALED_PIXELS:
                 big = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
-                retry, rl, rw = recognize_page(big, used_lang, engine)
+                retry, rl, rw = recognize_page(big, used_lang, page_engine)
                 big.close()
                 if len(retry.lines) > len(ocr.lines) or (retry.mean_confidence or 0) > (ocr.mean_confidence or 0) + 5:
                     ocr, steps = retry, steps + ["retry_upscale_x2"]
@@ -233,6 +246,7 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
             page_warnings.append(f"low OCR confidence ({conf})")
         warnings += [f"page {page_no}: {w}" for w in page_warnings]
         pages.append(_page_dict(page_no, source, steps, ocr, page_warnings, used_lang, why_lang))
+        pages[-1]["engine"] = page_engine.name if source == "ocr" else None
         log.info("page %s done (%s, conf=%s)", page_no, source, conf)
 
     text = "\n\n".join(p["text"] for p in pages).strip()
@@ -245,7 +259,7 @@ def _page_dict(page_no: int, source: str, steps: list[str], ocr: PageOCR, warnin
         {
             "bbox": list(b.bbox) if source == "ocr" else None,
             "lines": [
-                {"text": ln.text, "confidence": ln.confidence, "bbox": list(ln.bbox) if source == "ocr" else None}
+                {"text": ln.text.replace("\x00", ""), "confidence": ln.confidence, "bbox": list(ln.bbox) if source == "ocr" else None}
                 for ln in b.lines
             ],
         }

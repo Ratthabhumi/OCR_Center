@@ -3,6 +3,21 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Release notes are in [docs/releases](docs/releases).
 
+## [Unreleased]
+
+### Added
+- Correction history (`GET /api/documents/{id}/corrections/history`).
+- Optional OpenThai OCR Text engine with a Tesseract fallback (`OCR_ENGINE=openthai`).
+- `scripts/backup.sh` and `scripts/restore.sh`.
+- MCP `document_ocr` returns `final_text` and `corrected_pages`.
+
+### Fixed
+- Without API keys, requests for a host name other than localhost are refused.
+- The rate limit also covers MCP. Security headers are sent on every install.
+- A result that cannot be stored no longer leaves the document in `processing`.
+- NUL or invalid Unicode in corrections and searches returns 400 instead of 500.
+- Very tall images are no longer enlarged without a limit.
+
 ## [0.1.0] - pre-release
 
 ### Added

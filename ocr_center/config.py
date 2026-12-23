@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -47,6 +48,11 @@ class Settings(BaseSettings):
     # Header holding the client IP, set by a proxy that overwrites it (never one it
     # only appends to). Empty = use the socket address.
     client_ip_header: str = ""
+
+    # "tesseract", or "openthai" (optional, see docs/install.md): better on photos and slides,
+    # with Tesseract as the per-page fallback.
+    engine: Literal["tesseract", "openthai"] = "tesseract"
+    openthai_dir: str = "/opt/openthai"
 
     # Tesseract tessdata dir override (None = system default)
     tessdata_dir: str | None = None

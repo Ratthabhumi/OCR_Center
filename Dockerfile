@@ -12,6 +12,11 @@ COPY ocr_center ./ocr_center
 COPY samples ./samples
 RUN pip install --no-cache-dir .
 
+# Optional second engine: docker compose build --build-arg WITH_OPENTHAI=1 (docs/install.md)
+ARG WITH_OPENTHAI=0
+COPY scripts/fetch_openthai.py ./scripts/
+RUN if [ "$WITH_OPENTHAI" = 1 ]; then pip install --no-cache-dir '.[openthai]' && python scripts/fetch_openthai.py /opt/openthai; fi
+
 RUN useradd --create-home --uid 10001 ocr && mkdir -p /data && chown ocr /data
 USER ocr
 ENV OCR_DATA_DIR=/data
