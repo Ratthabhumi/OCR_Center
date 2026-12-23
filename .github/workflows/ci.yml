@@ -35,6 +35,17 @@ jobs:
         run: pytest -q
       - name: End-to-end runtime verification
         run: python scripts/verify_e2e.py
+      - name: Web UI in a real browser
+        env:
+          OCR_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+          OCR_DATA_DIR: /tmp/ui-data
+          OCR_RATE_LIMIT_PER_MIN: 0  # the check opens every screen many times within a minute
+        run: |
+          pip install -e '.[ui]' && playwright install --with-deps chromium
+          npm pack --silent axe-core@4.14.1 --pack-destination /tmp && tar xzf /tmp/axe-core-4.14.1.tgz -C /tmp
+          ocr-center --port 8020 > /tmp/ui.log 2>&1 &
+          timeout 60 sh -c 'until curl -fsS http://localhost:8020/health; do sleep 1; done'
+          python scripts/check_ui.py http://localhost:8020 --axe /tmp/package/axe.min.js || { tail -50 /tmp/ui.log; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

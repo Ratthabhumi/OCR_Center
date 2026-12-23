@@ -33,14 +33,16 @@ Typical statuses: `400` text that cannot be stored, `401` missing or invalid key
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/api/documents` | Upload. Multipart `file`, optional `language` (default `auto`). Returns `202` with document metadata |
-| `GET` | `/api/documents` | List documents (`limit`, `offset`) |
-| `GET` | `/api/documents/search?q=` | Search extracted text and filenames |
+| `GET` | `/api/documents` | List documents, newest first. `limit`, `offset`, and optional filters: `status` (`uploaded`, `processing`, `completed`, `failed`, `needs_review`, `unverified`, `verified`), `kind` (`pdf`, `image`), `sha256` |
+| `GET` | `/api/documents/summary` | How many documents are in each state |
+| `GET` | `/api/documents/search?q=` | Search extracted text, corrections and filenames. Takes the same `status` and `kind` filters |
 | `GET` | `/api/documents/{id}` | Metadata: filename, type, size, SHA-256, status, engine, pages, timestamps, warnings |
 | `GET` | `/api/documents/{id}/status` | Processing status |
 | `GET` | `/api/documents/{id}/result` | `text`, `markdown` and `result` (structured JSON) from OCR, plus `corrections`, `pages` and `final_text` with corrections applied |
 | `GET` | `/api/documents/{id}/result.md` | Markdown |
 | `GET` | `/api/documents/{id}/result.txt` | Plain text |
 | `GET` | `/api/documents/{id}/original` | Original file, byte-for-byte |
+| `GET` | `/api/documents/{id}/pages/{page}/image` | One page of the original as a JPEG preview, at most 2000 pixels on its longer side |
 | `GET` | `/api/documents/{id}/searchable.pdf` | PDF with an OCR text layer (OCRmyPDF, cached) |
 | `PUT` | `/api/documents/{id}/pages/{page}/correction` | Save a correction for one page. JSON body: `text`, optional `status` (`HUMAN_VERIFIED` or `NEEDS_SOURCE_VERIFICATION`). The OCR output is not changed |
 | `DELETE` | `/api/documents/{id}/pages/{page}/correction` | Remove the correction |
@@ -48,6 +50,9 @@ Typical statuses: `400` text that cannot be stored, `401` missing or invalid key
 | `POST` | `/api/documents/{id}/reprocess` | Queue OCR again, optionally with another `language` |
 | `DELETE` | `/api/documents/{id}` | Delete metadata, result and stored files |
 | `GET` | `/health` | Database state, engine and version, installed languages, auth mode |
+
+A completed document has a `review` field. `needs_review`: a page was flagged, or has an OCR warning
+that no person has checked. `verified`: a person checked every page. `unverified`: anything else.
 
 ## Example session
 

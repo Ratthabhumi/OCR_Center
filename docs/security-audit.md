@@ -15,7 +15,7 @@ Severity assumes a private install. "Reproduced" means a test failed on the old 
 | Medium | Saving a correction overwrote the previous one, and removing it left no trace. Reproduced | Nobody could tell what a "human verified" text had been before | Append-only `correction_events` table and `GET /corrections/history` |
 | Medium | A result PostgreSQL could not store left the document in `processing` until a restart. Reproduced | A crafted PDF could leave jobs stuck | The job is retried and then marked failed; NUL is removed from extracted text |
 | Medium | Images under 1600 px wide were enlarged 2x or 3x whatever their height. Reproduced | A small, very tall image could use gigabytes of memory | No enlargement above 60 megapixels |
-| Low | Security headers were sent in demo mode only. Reproduced | Framing and MIME sniffing were possible; document responses could stay in a browser cache | `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `no-store` on every response, and a CSP on the web page |
+| Low | Security headers were sent in demo mode only. Reproduced | Framing and MIME sniffing were possible; document responses could stay in a browser cache | `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `no-store` on every response, and a CSP on the web page, without inline scripts or styles |
 | Low | NUL or invalid Unicode in a correction or search caused a 500. Reproduced | Noise in the logs, no data exposure | 400 `invalid_text` |
 
 ## Checked, no finding

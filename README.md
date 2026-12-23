@@ -43,11 +43,13 @@ useful, and let people correct mistakes without losing the original OCR result.
 These come from the running app. The document shown is one of the synthetic test
 files in `samples/`.
 
-| Document list and OCR text | Line boxes and confidence scores |
+![The original page on the left, its text on the right, with the selected line marked in both](docs/screenshots/review.png)
+
+| Overview | Thai search |
 |---|---|
-| ![OCR result for a noisy, rotated Thai/English scan](docs/screenshots/ocr-result-text.png) | ![Detected lines drawn over the scan, with confidence scores](docs/screenshots/ocr-lines-confidence.png) |
-| **Structured JSON** | **Thai search** |
-| ![JSON with pages, blocks, lines and bounding boxes](docs/screenshots/ocr-structured-json.png) | ![Search results for the Thai query กรุงเทพ](docs/screenshots/search-thai.png) |
+| ![What needs checking and where every document stands](docs/screenshots/overview.png) | ![Search results for the Thai query กรุงเทพ](docs/screenshots/search-thai.png) |
+| **Details and evidence** | **On a phone** |
+| ![File hash, engine, pages and correction history](docs/screenshots/details.png) | <img src="docs/screenshots/review-mobile.png" alt="Review on a phone, with the strip of the original above the line" width="260"> |
 
 ## Features
 
@@ -56,6 +58,8 @@ files in `samples/`.
 - **Output:** plain text, Markdown, JSON and searchable PDF. The JSON has pages,
   blocks and lines, with a confidence score and bounding box for each OCR line.
 - **Language selection:** `auto` by default, or a fixed language per upload.
+- **Review:** the original and its text sit side by side. Selecting a line marks its place
+  in the original and shows that strip of the image above the text.
 - **Corrections:** I can edit the text of any page in the web UI or over REST. The
   correction is stored separately, so the OCR output is still there to compare or
   go back to.
@@ -63,7 +67,8 @@ files in `samples/`.
   OCR text, corrections and file names.
 - **Quality status:** a finished document is marked `completed`,
   `completed_with_warnings` or `completed_no_text`. Warnings say which page had a
-  problem.
+  problem. Pages with a warning, and pages I flag, stay on a "To check" list until a
+  person has checked them.
 - **Folder processing:** a command-line script sends a folder of files through the
   REST API and writes a manifest and a quality report.
 
@@ -122,7 +127,7 @@ without changing the API. OpenThai OCR Text is available as an optional second e
 | Database | PostgreSQL 16 | Holds metadata, results and the job queue, so I don't need Redis or Celery |
 | Search | `pg_trgm` on text with spaces removed | Thai has no spaces between words, so word-based search does not work well |
 | PDF | pypdfium2, OCRmyPDF | pypdfium2 reads and renders pages; OCRmyPDF builds the searchable PDF |
-| Web UI | One HTML file with plain JavaScript | No build step |
+| Web UI | Plain JavaScript modules and one style sheet | No build step and no packages to update |
 | Files | Local disk | Enough for one machine; storage sits behind an interface if that changes |
 
 ## OCR benchmark results
@@ -224,8 +229,9 @@ It also runs over stdio. [docs/mcp.md](docs/mcp.md) has the setup for both.
 ## Testing
 
 ```bash
-pytest -q                      # 46 tests, using real PostgreSQL and Tesseract
+pytest -q                      # 56 tests, using real PostgreSQL and Tesseract
 python scripts/verify_e2e.py   # 24 checks against a running service
+python scripts/check_ui.py http://localhost:8000   # the web UI in a real browser (pip install -e '.[ui]')
 ```
 
 GitHub Actions runs both on every push. It also builds the Docker Compose setup,

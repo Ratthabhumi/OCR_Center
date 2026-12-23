@@ -6,6 +6,7 @@
 
 | Component | File | Responsibility |
 |---|---|---|
+| Web UI | `ocr_center/static/` | Plain JavaScript modules, no build step. `app.css` holds the design system, `js/ui.js` the shared parts, `js/views/` one file per screen |
 | HTTP app | `ocr_center/api.py` | FastAPI routes for REST and the web UI; mounts MCP at `/mcp`; maps errors to `{"error": {"code", "message"}}` |
 | Auth | `ocr_center/auth.py` | Resolves the API key to a tenant. No keys configured = development mode, tenant `dev` |
 | Service layer | `ocr_center/service.py` | All business logic. Every method takes a tenant and every query filters on it |
