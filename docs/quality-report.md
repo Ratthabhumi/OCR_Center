@@ -15,7 +15,8 @@ What the validation found in the document pipeline, what was fixed, and what sti
 | Correction kept after restart | Pass | REST, Docker Compose and restore |
 | Correction history and verification status | **Was missing, fixed** | Each save or removal is logged with time, status and the OCR text it applied to |
 | OCR text unchanged by corrections | Pass | Stored separately |
-| Export: TXT, Markdown, JSON, searchable PDF | Pass | TXT and JSON tested with corrections |
+| Export: TXT, Markdown, JSON, searchable PDF | Pass | TXT, JSON and searchable PDF tested with corrections |
+| Reading again keeps the earlier result | **Was missing, fixed** | REST, web page, upgrade from 0.1.0 and restore |
 | Tables as structure | **Not supported** | Cells come out as lines of text |
 
 ## Defects fixed
@@ -30,11 +31,22 @@ Each one has a test that failed before the fix ([run with 11 failures](https://g
 6. Very tall narrow images were enlarged without a limit.
 7. Three security defects: host names, MCP rate limit, headers. See the security audit.
 
+Fixed after the validation, for 0.2.0 ([`tests/test_integrity.py`](../tests/test_integrity.py)):
+
+8. Reprocessing replaced the stored result. The earlier one is now kept in `result_history` and shown under Details.
+9. A re-read that failed made the document unreadable, corrections included. The earlier result now stays in use, with the reason.
+10. The searchable PDF ran Tesseract again whatever engine was selected, and left out corrections. It kept a broken Thai text layer that the app itself had rejected. It is now written from the stored result and the corrections.
+11. A document that crashed the service was tried again at every start, without a limit.
+12. An older backup could not be restored after a newer version had created its tables.
+
 ## Known limitations
 
-- **Reprocessing replaces the stored OCR result.** The earlier OCR text survives only in the history of pages that were corrected.
 - The history records when and what, not who: an API key identifies a team, not a person.
-- The searchable PDF's text layer always comes from Tesseract and does not include corrections, whichever engine is selected.
+- In the searchable PDF, a line a person added has no position of its own and sits next to the line before it. Spacing between words is approximate.
+- A PDF page that already had its own text, and that text was wrong or was corrected, becomes a picture of itself (200 dpi) in the searchable PDF. Otherwise a search would also find the old text. The original file is not changed.
+- A PDF with a password or usage restrictions cannot be exported as a searchable PDF.
+- Markdown and `/result.txt` are the plain OCR output, without corrections. The text export in the web page and `final_text` have them.
+- No fields: invoice number, vendor, date, totals and line items are not picked out. The JSON describes pages, blocks, lines, boxes and scores.
 - Corrections cover a whole page of text.
 - With Tesseract, a page can look successful and still miss most of its text. On the slide photos no page was empty, yet about half of the text was missing or wrong.
 - A high confidence score does not prove that numbers are right. Check amounts against the image.

@@ -1,7 +1,7 @@
 """Tesseract 5 adapter (Thai + English), run as a subprocess.
 
 Using the CLI rather than a Python binding keeps the dependency surface to the
-system `tesseract` binary and its traineddata, which is what OCRmyPDF uses too.
+system `tesseract` binary and its traineddata.
 """
 
 import csv

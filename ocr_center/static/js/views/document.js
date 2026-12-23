@@ -53,7 +53,8 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
     if (tab === "details") pane = details();
     else if (tab === "json") pane = { el: jsonView() };
     else pane = reviewPane({ doc, result, source, query: params.get("q"), startPage: Number(params.get("page")) || 0, base, onsaved, readAgain });
-    el.replaceChildren(head, pane.el);
+    const rereadFailed = result && doc.error && h("p", { class: "alert", role: "alert" }, L("Reading again did not work, so this is the earlier result. The reason is under Details.", "อ่านใหม่ไม่สำเร็จ จึงแสดงผลเดิม ดูสาเหตุได้ในหน้ารายละเอียด"));
+    el.replaceChildren(...[head, rereadFailed, pane.el].filter(Boolean));
   }
 
   async function onsaved() { // corrections change where the document stands, not its OCR result
@@ -73,7 +74,7 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
       row(L("Text", "ข้อความ"), L("With your corrections.", "รวมข้อความที่คุณแก้"), async () => saveBlob(new Blob([(await getJson(base + "/result")).final_text + "\n"], { type: "text/plain;charset=utf-8" }), stem() + ".txt"), !result),
       row("JSON", L("Every page and line with position and engine score, plus corrections.", "ทุกหน้าและบรรทัด พร้อมตำแหน่ง คะแนน และข้อความที่แก้"), async () => saveBlob(await blob("/result"), stem() + ".json"), !result),
       row("Markdown", L("OCR output only. Corrections are not included.", "เฉพาะผล OCR ไม่รวมข้อความที่แก้"), async () => saveBlob(await blob("/result.md"), stem() + ".md"), !result),
-      row(L("Searchable PDF", "PDF ที่ค้นหาได้"), demo ? L("Off in the public demo.", "ปิดไว้ในเดโมสาธารณะ") : L("Adds a Tesseract text layer. Corrections are not included. The first time can take a while.", "เพิ่มชั้นข้อความจาก Tesseract ไม่รวมข้อความที่แก้ ครั้งแรกอาจใช้เวลาสักครู่"), async () => saveBlob(await blob("/searchable.pdf"), stem() + ".searchable.pdf"), !!demo),
+      row(L("Searchable PDF", "PDF ที่ค้นหาได้"), demo ? L("Off in the public demo.", "ปิดไว้ในเดโมสาธารณะ") : L("The original pages with the text behind them, including your corrections.", "หน้าต้นฉบับพร้อมข้อความที่ค้นหาได้ รวมข้อความที่คุณแก้"), async () => saveBlob(await blob("/searchable.pdf"), stem() + ".searchable.pdf"), !!demo || !result),
       row(L("Original file", "ไฟล์ต้นฉบับ"), L("Exactly as it was uploaded.", "เหมือนที่อัปโหลดทุกไบต์"), async () => saveBlob(await blob("/original"), doc.filename))));
   }
 
@@ -83,7 +84,7 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
     if (!known) { lang.prepend(h("option", { value: doc.language }, doc.language)); lang.value = doc.language; }
     const unsaved = view.dirty() ? L(" Your unsaved changes on this page will be lost.", " สิ่งที่แก้และยังไม่บันทึกในหน้านี้จะหายไป") : "";
     const yes = await confirmDialog(L("Read this document again?", "อ่านเอกสารนี้ใหม่หรือไม่"),
-      (doc.status === "completed" ? L("The new result replaces the current OCR text. Saved corrections stay.", "ผลใหม่จะแทนที่ข้อความ OCR เดิม ข้อความที่แก้และบันทึกไว้ยังอยู่") : L("OCR runs again on the stored original.", "ระบบจะอ่านไฟล์ต้นฉบับที่เก็บไว้อีกครั้ง")) + unsaved,
+      (doc.status === "completed" ? L("Saved corrections stay in use. The current OCR text is kept under Details.", "ข้อความที่แก้และบันทึกไว้ยังใช้อยู่ ข้อความ OCR ปัจจุบันจะเก็บไว้ในหน้ารายละเอียด") : L("OCR runs again on the stored original.", "ระบบจะอ่านไฟล์ต้นฉบับที่เก็บไว้อีกครั้ง")) + unsaved,
       L("Read again", "อ่านใหม่"), { extra: h("div", { class: "field" }, h("label", { for: "again-lang" }, L("Language in the document", "ภาษาในเอกสาร")), lang) });
     if (!yes) return;
     await api(`${base}/reprocess?language=${encodeURIComponent(lang.value)}`, { method: "POST" });
@@ -105,8 +106,9 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
   const copyable = text => [h("code", {}, text), button("", () => copyText(text), { icon: "copy", kind: "quiet", label: L("Copy", "คัดลอก") })];
 
   function details() {
-    const took = seconds(doc), history = h("div", {}, loading());
+    const took = seconds(doc), history = h("div", {}, loading()), earlier = h("div", {}, loading());
     getJson(base + "/corrections/history").then(ev => history.replaceChildren(historyList(ev)), e => history.replaceChildren(errorState(e)));
+    if (result) getJson(base + "/result/history").then(old => earlier.replaceChildren(earlierList(old)), e => earlier.replaceChildren(errorState(e)));
     const body = h("div", { class: "details" },
       doc.error && h("p", { class: "alert", role: "alert" }, doc.error),
       (doc.warnings || []).length > 0 && h("section", { class: "block" }, h("h2", {}, L("Warnings", "คำเตือน")), h("ul", { class: "plain" }, doc.warnings.map(w => h("li", {}, warningText(w))))),
@@ -119,6 +121,7 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
           [L("Pages", "จำนวนหน้า"), doc.page_count ?? "–"], [L("Finished", "อ่านเสร็จเมื่อ"), fmtTime(doc.completed_at)], [L("Time taken", "ใช้เวลา"), took == null ? "–" : L(`${took.toFixed(1)} seconds`, `${took.toFixed(1)} วินาที`)], [L("Attempts", "จำนวนครั้งที่ลอง"), doc.attempts]]))),
       result && h("section", { class: "block" }, h("h2", {}, L("Pages", "หน้า")), pagesTable()),
       h("section", { class: "block" }, h("h2", {}, L("Correction history", "ประวัติการแก้ไข")), h("p", { class: "muted small" }, L("The history records when and what. It does not record who, because an API key belongs to a team.", "ประวัติบอกว่าแก้เมื่อไรและแก้อะไร แต่ไม่บอกว่าใครแก้ เพราะคีย์ API เป็นของทีม")), history),
+      result && h("section", { class: "block" }, h("h2", {}, L("Earlier readings", "ผลการอ่านครั้งก่อน")), h("p", { class: "muted small" }, L("When a document is read again, the OCR text it had is kept here.", "เมื่ออ่านเอกสารใหม่ ข้อความ OCR เดิมจะเก็บไว้ที่นี่")), earlier),
       result && h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, L("Full text, with corrections", "ข้อความทั้งหมด รวมที่แก้แล้ว")), button(L("Copy", "คัดลอก"), () => copyText(result.final_text), { icon: "copy" })),
         h("div", { class: "fulltext doc-text", tabindex: "0", role: "region", "aria-label": L("Full text", "ข้อความทั้งหมด") }, result.final_text || L("No text.", "ไม่มีข้อความ"))));
     return { el: body };
@@ -139,6 +142,20 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
       h("details", {}, h("summary", {}, L("Compare the text", "เทียบข้อความ")), h("div", { class: "compare" },
         h("div", {}, h("h3", {}, L("OCR read", "OCR อ่านได้")), h("div", { class: "doc-text" }, e.machine_text ?? "–")),
         e.action === "saved" && h("div", {}, h("h3", {}, L("Saved", "ที่บันทึก")), h("div", { class: "doc-text" }, e.text)))))));
+  }
+
+  function earlierList(old) {
+    if (!old.length) return h("p", { class: "muted" }, L("This document has been read once.", "เอกสารนี้อ่านครั้งเดียว"));
+    const same = (p, i) => p.text === result.result.pages[i]?.text;
+    return h("ol", { class: "history" }, old.toReversed().map(v => {
+      const changed = v.result.pages.filter((p, i) => !same(p, i));
+      return h("li", {},
+        h("p", {}, h("strong", {}, L(`Reading ${v.version}: `, `ครั้งที่ ${v.version}: `), `${v.engine.name} ${v.engine.version}, ${languageName(v.language)}`), h("time", { datetime: v.created_at }, fmtTime(v.created_at))),
+        !changed.length && h("p", { class: "muted small" }, L("Same text as now.", "ข้อความเหมือนปัจจุบัน")),
+        changed.map(p => h("details", {}, h("summary", {}, L(`Page ${p.page}: compare the text`, `หน้า ${p.page}: เทียบข้อความ`)), h("div", { class: "compare" },
+          h("div", {}, h("h3", {}, L("Earlier", "ครั้งก่อน")), h("div", { class: "doc-text" }, p.text || "–")),
+          h("div", {}, h("h3", {}, L("Now", "ปัจจุบัน")), h("div", { class: "doc-text" }, result.result.pages[p.page - 1]?.text || "–"))))));
+    }));
   }
 
   function jsonView() {

@@ -7,8 +7,6 @@ can never see or touch another tenant's documents.
 import hashlib
 import logging
 import re
-import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -19,6 +17,7 @@ from typing import BinaryIO
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from . import searchable
 from .config import Settings
 from .engines import OCREngine
 from .pipeline import IMAGE_MIMES, PDF_MIME, ProcessingError, ProcessResult, preview_page, process_file, sniff_mime
@@ -32,6 +31,7 @@ DOC_COLUMNS = (
     "id, filename, mime_type, size_bytes, sha256, language, status, engine, engine_version,"
     " page_count, attempts, error, warnings, quality, created_at, started_at, completed_at"
 )
+SEARCHABLE_FORMAT = 1  # raise it when searchable.py changes, so cached files are rebuilt
 PREVIEW_SIDE = 2000  # pixels, longer side of a page preview
 
 
@@ -231,6 +231,16 @@ class DocumentService:
                                 " WHERE document_id = %s ORDER BY id", (doc["id"],)).fetchall()
         return [{**r, "created_at": r["created_at"].isoformat()} for r in rows]
 
+    def result_history(self, tenant: str, doc_id: str) -> list[dict]:
+        """The OCR results that later readings replaced, oldest first. `version` counts from 1."""
+        doc = self._row(tenant, doc_id)
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT result, created_at, replaced_at FROM result_history WHERE document_id = %s ORDER BY id",
+                                (doc["id"],)).fetchall()
+        return [{"version": i, "created_at": r["created_at"].isoformat(), "replaced_at": r["replaced_at"].isoformat(),
+                 "engine": r["result"]["engine"], "language": r["result"]["language"], "result": r["result"]}
+                for i, r in enumerate(rows, 1)]
+
     def original_file(self, tenant: str, doc_id: str) -> tuple[Path, dict]:
         doc = self._row(tenant, doc_id, ", storage_key")
         path = self.storage.local_path(doc["storage_key"])
@@ -312,51 +322,59 @@ class DocumentService:
         self.storage.delete_prefix(f"{tenant}/{doc['id']}")
 
     def reprocess(self, tenant: str, doc_id: str, language: str | None = None) -> dict:
+        """Queue the document again. The current result stays until a new one replaces it, and is
+        then kept in `result_history`. Corrections are not touched."""
         doc = self._row(tenant, doc_id)
-        if doc["status"] == "processing":
-            raise ServiceError(409, "busy", "document is being processed")
         if language:
             self._check_language(language)
         with self.pool.connection() as conn:
             row = conn.execute(
                 f"""UPDATE documents SET status = 'uploaded', attempts = 0, error = NULL, warnings = '[]', quality = NULL, completed_at = NULL,
                         language = COALESCE(%s, language)
-                    WHERE tenant_id = %s AND id = %s RETURNING {DOC_COLUMNS}""",
+                    WHERE tenant_id = %s AND id = %s AND status <> 'processing' RETURNING {DOC_COLUMNS}""",
                 (language, tenant, doc["id"]),
             ).fetchone()
-        self.storage.delete_prefix(f"{tenant}/{doc['id']}/searchable.pdf")
+        if not row:
+            raise ServiceError(409, "busy", "document is being processed")
         self.work_available.set()
         return _doc_out(row)
 
     def searchable_pdf(self, tenant: str, doc_id: str) -> Path:
-        """Build (once) and return a searchable PDF using OCRmyPDF."""
+        """The original with the current text, corrections applied, as an invisible layer.
+        Built when first asked for, and again after the text changes."""
+        res = self.get_result(tenant, doc_id)
         doc = self._row(tenant, doc_id, ", storage_key")
-        key = f"{tenant}/{doc['id']}/searchable.pdf"
+        pages = searchable.page_texts(res["result"], {p["page"]: p["final_text"] for p in res["pages"]},
+                                      {c["page"] for c in res["corrections"]})
+        folder = f"{tenant}/{doc['id']}/searchable"
+        key = f"{folder}/{hashlib.sha256(repr((SEARCHABLE_FORMAT, pages)).encode()).hexdigest()[:32]}.pdf"
         out = self.storage.local_path(key)
         with self._pdf_locks_guard:
-            lock = self._pdf_locks.setdefault(key, threading.Lock())
+            lock = self._pdf_locks.setdefault(folder, threading.Lock())
         with lock:
             if out.exists():
                 return out
-            src = self.storage.local_path(doc["storage_key"])
-            with tempfile.TemporaryDirectory(prefix="ocrmypdf-") as tmp:
+            with tempfile.TemporaryDirectory(prefix="searchable-") as tmp:
                 dst = Path(tmp) / "out.pdf"
-                cmd = [sys.executable, "-m", "ocrmypdf", "-l", "tha+eng" if doc["language"] == "auto" else doc["language"], "--mode", "skip",
-                       "--output-type", "pdf", "-j", "1", "-q"]
-                if doc["mime_type"] != PDF_MIME:
-                    cmd += ["--image-dpi", "300"]
-                cmd += [str(src), str(dst)]
-                proc = subprocess.run(cmd, capture_output=True, text=True,
-                                      timeout=self.settings.ocr_timeout_s * (doc["page_count"] or 10))
-                if proc.returncode != 0:
-                    log.warning("ocrmypdf failed for %s: %s", doc["id"], proc.stderr[-1000:])
-                    raise ServiceError(422, "searchable_pdf_failed", "could not build a searchable PDF for this file")
+                try:
+                    searchable.build(self.storage.local_path(doc["storage_key"]), doc["mime_type"], pages, dst)
+                except Exception as e:
+                    log.warning("searchable PDF failed for %s: %s: %s", doc["id"], type(e).__name__, e)
+                    raise ServiceError(422, "searchable_pdf_failed", "could not build a searchable PDF for this file") from None
+                self.storage.delete_prefix(folder)
+                self.storage.delete_prefix(f"{folder}.pdf")  # versions before 0.2 cached it here, without corrections
                 self.storage.put_file(key, dst)
         return out
 
     # ---------------------------------------------------------------- worker side
     def recover_interrupted(self) -> int:
-        """Requeue jobs left 'processing' by a crash or restart (single-node design)."""
+        """Requeue jobs left 'processing' by a crash or restart (single-node design). A document that was
+        being read each time the process died is given up, or it could stop the service again and again."""
+        with self.pool.connection() as conn:
+            given_up = conn.execute("SELECT id FROM documents WHERE status = 'processing' AND attempts >= %s",
+                                    (self.settings.max_attempts,)).fetchall()
+        for job in given_up:
+            self._fail(job, "the service stopped every time it read this document", retry=False)
         with self.pool.connection() as conn:
             n = conn.execute("UPDATE documents SET status = 'uploaded' WHERE status = 'processing'").rowcount
         if n:
@@ -404,8 +422,10 @@ class DocumentService:
             "pages": res.pages,
         }
         search_text = re.sub(r"\s+", "", res.text.lower())
-        quality = "completed_no_text" if not search_text else "completed_with_warnings" if res.warnings else "completed"
+        quality = _quality(search_text, res.warnings)
         with self.pool.connection() as conn, conn.transaction():
+            conn.execute("INSERT INTO result_history (document_id, result, created_at)"
+                         " SELECT document_id, result, created_at FROM results WHERE document_id = %s", (job["id"],))
             conn.execute(
                 """INSERT INTO results (document_id, text, markdown, result, search_text) VALUES (%s, %s, %s, %s, %s)
                    ON CONFLICT (document_id) DO UPDATE SET text = EXCLUDED.text, markdown = EXCLUDED.markdown,
@@ -419,13 +439,26 @@ class DocumentService:
             )
 
     def _fail(self, job: dict, message: str, retry: bool) -> None:
-        with self.pool.connection() as conn:
-            conn.execute(
-                "UPDATE documents SET status = %s, error = %s, completed_at = CASE WHEN %s THEN NULL ELSE now() END WHERE id = %s",
-                ("uploaded" if retry else "failed", message, retry, job["id"]),
-            )
+        with self.pool.connection() as conn, conn.transaction():
+            old = None if retry else conn.execute("SELECT result, search_text, created_at FROM results WHERE document_id = %s",
+                                                  (job["id"],)).fetchone()
+            if old:  # a re-read failed: go back to the result it was meant to replace
+                res = old["result"]
+                conn.execute(
+                    """UPDATE documents SET status = 'completed', error = %s, engine = %s, engine_version = %s, language = %s,
+                           warnings = %s, quality = %s, started_at = NULL, completed_at = %s WHERE id = %s""",
+                    (f"reading again failed, the earlier result is shown: {message}", res["engine"]["name"], res["engine"]["version"],
+                     res["language"], Jsonb(res["warnings"]), _quality(old["search_text"], res["warnings"]), old["created_at"], job["id"]))
+            else:
+                conn.execute(
+                    "UPDATE documents SET status = %s, error = %s, completed_at = CASE WHEN %s THEN NULL ELSE now() END WHERE id = %s",
+                    ("uploaded" if retry else "failed", message, retry, job["id"]))
         if retry:
             self.work_available.set()
+
+
+def _quality(search_text: str, warnings: list) -> str:
+    return "completed_no_text" if not search_text else "completed_with_warnings" if warnings else "completed"
 
 
 def _doc_out(row: dict) -> dict:

@@ -86,6 +86,25 @@ python benchmark_engines.py --engine openthai --model <model folder> --set ../da
 python benchmark_engines.py --engine typhoon --url http://127.0.0.1:8099 --pages 1,6,8 --set ../data/benchmark/setB --out ../data/benchmark/out/typhoon-B
 ```
 
+## Checking the reference text
+
+The numbers above stop being provisional when a person has checked the reference text. This needs no new OCR run:
+
+```bash
+python scripts/verify_reference.py --set data/benchmark          # dataset A, then --set data/benchmark/setB
+```
+
+It opens a page on your own machine with the image next to its reference text. Correct the text, then
+press **Verified**. A page nobody can judge stays unverified, with a note; it is not removed from the
+set. A page counts as verified only while its image and text are exactly what was checked.
+
+Then run the `benchmark_engines.py` commands above again with the same `--out`. Finished pages are not
+read again, only scored against the corrected reference. `summary.json` has one block for verified and
+one for unverified pages, never a mix, each by language and category, with empty pages, failures, missing
+lines and time. Failed and empty pages count as fully wrong. **On 23 December 2026, 0 of 60 pages were verified.**
+
+The default engine should change only after the verified block supports it.
+
 ## Earlier Tesseract-only runs
 
 These used Tesseract 5.3.0 in Docker on dataset A.

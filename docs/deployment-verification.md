@@ -17,14 +17,15 @@ Every push repeats these steps in [CI](../.github/workflows/ci.yml). First full 
 | `docker compose restart` | `check_deployment.py verify`: originals byte-identical, OCR text unchanged, latest correction applied, full correction history, searchable PDF | Pass |
 | Backup, delete all volumes, restore into an empty install | `backup.sh`, `down -v`, `restore.sh`, `verify` | Pass |
 | Restore over an install that has documents | `restore.sh` | Refused, as intended |
+| Upgrade an install of the released 0.1.0 in place, then read a document again | `scripts/check_upgrade.sh`, CI only | Pass |
+| Restore a 0.1.0 backup into the new version | `scripts/check_upgrade.sh`, CI only | Pass |
 | Configuration through `.env` variables | API keys, port and engine set from the environment | Pass |
 | Crash recovery (`SIGKILL` during a job) | `scripts/verify_e2e.py` | Pass |
 | Build with the optional OpenThai engine | `WITH_OPENTHAI=1`, `OCR_ENGINE=openthai` | Pass |
 
 ## Limits
 
-- The published image is still 0.1.0, without these fixes. Until a new release, a pilot must build from the repository: `docker compose up -d --build`.
-- Backups are manual, contain documents in plain form, and stop the app while they run.
-- Upgrading an existing 0.1.0 install was not tested. The schema change only adds a table.
+- Until the 0.2.0 image is published, a pilot must build from the repository: `docker compose up -d --build`.
+- Backups contain documents in plain form and stop the app while they run. The operator schedules them.
 - Not tested: ARM machines, macOS, more than one app container.
 - Windows clones used to get CRLF line endings, which would break the shell scripts in bash. `.gitattributes` now keeps them LF.
