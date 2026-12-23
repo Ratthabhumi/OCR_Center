@@ -4,12 +4,13 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib import resources
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -22,6 +23,9 @@ from .service import ServiceError
 from .worker import Worker
 
 log = logging.getLogger(__name__)
+
+StatusFilter = Literal["uploaded", "processing", "completed", "failed", "needs_review", "unverified", "verified"]
+KindFilter = Literal["pdf", "image"]
 
 
 def create_app(settings: Settings | None = None, start_worker: bool = True) -> FastAPI:
@@ -128,6 +132,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             page.set_cookie(demo.COOKIE, demo.new_token(), max_age=86400, httponly=True, samesite="lax", secure=https)
         return page
 
+    app.mount("/static", StaticFiles(packages=[("ocr_center", "static")]), name="static")
+
     @app.get("/health", tags=["system"])
     def health() -> dict:
         with service.pool.connection() as conn:
@@ -163,13 +169,21 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return service.upload(t, file.filename or "upload", file.file, language)
 
     @app.get("/api/documents", tags=["documents"])
-    def list_documents(t: Tenant, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)) -> list[dict]:
-        return service.list_documents(t, limit, offset)
+    def list_documents(t: Tenant, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+                       status: StatusFilter | None = None, kind: KindFilter | None = None,
+                       sha256: str | None = Query(None, pattern="^[0-9a-f]{64}$")) -> list[dict]:
+        return service.list_documents(t, limit, offset, status, kind, sha256)
+
+    @app.get("/api/documents/summary", tags=["documents"])
+    def get_summary(t: Tenant) -> dict:
+        """How many documents are in each state."""
+        return service.summary(t)
 
     @app.get("/api/documents/search", tags=["documents"])
-    def search_documents(t: Tenant, q: str = Query(..., min_length=1, max_length=500), limit: int = Query(20, ge=1, le=100)) -> list[dict]:
+    def search_documents(t: Tenant, q: str = Query(..., min_length=1, max_length=500), limit: int = Query(20, ge=1, le=100),
+                         status: StatusFilter | None = None, kind: KindFilter | None = None) -> list[dict]:
         """Substring search over extracted text and filenames (Thai-safe: whitespace is ignored)."""
-        return service.search(t, q, limit)
+        return service.search(t, q, limit, status, kind)
 
     @app.get("/api/documents/{doc_id}", tags=["documents"])
     def get_document(t: Tenant, doc_id: str) -> dict:
@@ -201,6 +215,11 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(doc['filename'])}",
                      "X-Content-SHA256": doc["sha256"], "X-Content-Type-Options": "nosniff"},
         )
+
+    @app.get("/api/documents/{doc_id}/pages/{page}/image", tags=["documents"], response_class=Response)
+    def get_page_image(t: Tenant, doc_id: str, page: int) -> Response:
+        """One page of the original as a JPEG preview. The original file itself is at /original."""
+        return Response(service.page_image(t, doc_id, page), media_type="image/jpeg")
 
     @app.get("/api/documents/{doc_id}/searchable.pdf", tags=["results"], response_class=FileResponse)
     def get_searchable_pdf(t: Tenant, doc_id: str) -> FileResponse:
