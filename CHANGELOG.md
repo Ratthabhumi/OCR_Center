@@ -27,6 +27,7 @@ Release notes are in [docs/releases](docs/releases).
   run. OCRmyPDF is no longer needed.
 
 ### Fixed
+- Review: a long line could be cut to one row when the font loaded after the text.
 - A re-read that fails no longer hides the earlier result.
 - A document that keeps stopping the service is given up instead of being tried at every start.
 - A backup from an older version can be restored after a newer version has started once.

@@ -19,7 +19,8 @@ verify() {
   [ "$(get /result | field final_text)" = "corrected by hand" ]
   get /result/history | TEXT=$text python3 -c 'import json,os,sys; h=json.load(sys.stdin); assert len(h) == 1 and h[0]["result"]["pages"][0]["text"].strip() == os.environ["TEXT"].strip(), h'
   get /original | cmp - samples/invoice_scan.jpg
-  get /searchable.pdf | head -c5 | grep -q %PDF-
+  get /searchable.pdf >"$work/searchable.pdf"
+  [ "$(head -c5 "$work/searchable.pdf")" = %PDF- ]
 }
 
 OCR_VERSION=$old docker compose pull --quiet

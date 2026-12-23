@@ -87,6 +87,21 @@ def main() -> int:
         page.wait_for_selector(".box")
         lines.nth(index).click()
         page.wait_for_selector(".line.active .crop")
+        # ---- a wrapped line must show all its rows, also when the font arrives after the text
+        cut = []
+        for w, h in WIDTHS:
+            fresh = browser.new_context(viewport={"width": w, "height": h}, storage_state=ctx.storage_state(), locale="en-GB")  # empty font cache
+            view = fresh.new_page()
+            view.route("**/*.woff2", lambda route: (time.sleep(0.3), route.continue_()))
+            view.goto(f"{base}/#/doc/{image}")
+            view.wait_for_selector(".line textarea")
+            view.evaluate("document.fonts.ready.then(() => 0)")
+            view.wait_for_timeout(1500)
+            n = view.evaluate("[...document.querySelectorAll('.line textarea')].filter(t => t.scrollHeight > t.clientHeight + 2).length")
+            if n:
+                cut.append(f"{n}@{w}")
+            fresh.close()
+        check("No line of text is cut off", not cut, ", ".join(cut))
         fit = page.evaluate("""([doc, needle]) => import('/static/js/core.js').then(c => c.getJson(`/api/documents/${doc}/result`)).then(r => {
             const p = r.result.pages[0], line = p.blocks.flatMap(b => b.lines).find(l => l.text.includes(needle));
             const s = document.querySelector('.sheet').getBoundingClientRect(), b = document.querySelector('.box.on').getBoundingClientRect();
