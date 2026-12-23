@@ -21,7 +21,7 @@ from psycopg_pool import ConnectionPool
 
 from .config import Settings
 from .engines import OCREngine
-from .pipeline import IMAGE_MIMES, PDF_MIME, ProcessingError, ProcessResult, process_file, sniff_mime
+from .pipeline import IMAGE_MIMES, PDF_MIME, ProcessingError, ProcessResult, preview_page, process_file, sniff_mime
 from .storage import Storage
 
 log = logging.getLogger(__name__)
@@ -32,6 +32,31 @@ DOC_COLUMNS = (
     "id, filename, mime_type, size_bytes, sha256, language, status, engine, engine_version,"
     " page_count, attempts, error, warnings, quality, created_at, started_at, completed_at"
 )
+PREVIEW_SIDE = 2000  # pixels, longer side of a page preview
+
+
+def _review_sql(d: str) -> str:
+    """Where a completed document stands with people. `d` is the documents table or its alias.
+    needs_review: a page was flagged by a person, or has an OCR warning nobody has checked yet."""
+    page = f"SELECT 1 FROM corrections c WHERE c.document_id = {d}.id"
+    return f"""CASE WHEN {d}.status <> 'completed' THEN NULL
+        WHEN EXISTS ({page} AND c.status = 'NEEDS_SOURCE_VERIFICATION') THEN 'needs_review'
+        WHEN (SELECT count(*) FROM corrections c WHERE c.document_id = {d}.id) >= {d}.page_count THEN 'verified'
+        WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text({d}.warnings) w WHERE NOT EXISTS
+                     ({page} AND c.page::text = substring(w from '^page ([0-9]+):'))) THEN 'needs_review'
+        ELSE 'unverified' END"""
+
+
+def _filter_sql(d: str, status: str | None, kind: str | None) -> tuple[str, list]:
+    sql, params = "", []
+    if status in ("needs_review", "verified", "unverified"):
+        sql, params = f" AND {_review_sql(d)} = %s", [status]
+    elif status:
+        sql, params = f" AND {d}.status = %s", [status]
+    if kind:
+        sql += f" AND {d}.mime_type {'=' if kind == 'pdf' else '<>'} %s"
+        params.append(PDF_MIME)
+    return sql, params
 
 
 class ServiceError(Exception):
@@ -142,7 +167,7 @@ class DocumentService:
             raise not_found() from None
         with self.pool.connection() as conn:
             row = conn.execute(
-                f"SELECT {DOC_COLUMNS}{extra} FROM documents WHERE tenant_id = %s AND id = %s", (tenant, uid)
+                f"SELECT {DOC_COLUMNS}, {_review_sql('documents')} AS review{extra} FROM documents WHERE tenant_id = %s AND id = %s", (tenant, uid)
             ).fetchone()
         if not row:
             raise not_found()
@@ -213,34 +238,68 @@ class DocumentService:
             raise ServiceError(410, "file_missing", "original file is missing from storage")
         return path, _doc_out(doc)
 
-    def list_documents(self, tenant: str, limit: int = 50, offset: int = 0) -> list[dict]:
+    def page_image(self, tenant: str, doc_id: str, page: int) -> bytes:
+        """The original page as a JPEG, for viewers that cannot show PDF or TIFF."""
+        path, doc = self.original_file(tenant, doc_id)
+        try:
+            image = preview_page(path, doc["mime_type"], page, PREVIEW_SIDE,
+                                 self.settings.max_page_pixels if self.settings.demo_mode else None)
+        except ProcessingError as e:
+            raise ServiceError(422, "preview_failed", str(e)) from None
+        except TimeoutError as e:
+            raise ServiceError(503, "busy", str(e)) from None
+        if image is None:
+            raise ServiceError(404, "page_not_found", f"document has no page {page}")
+        return image
+
+    def summary(self, tenant: str) -> dict:
+        """Document counts. Every document is in exactly one group."""
         with self.pool.connection() as conn:
             rows = conn.execute(
-                f"SELECT {DOC_COLUMNS} FROM documents WHERE tenant_id = %s ORDER BY created_at DESC LIMIT %s OFFSET %s",
-                (tenant, min(max(limit, 1), 200), max(offset, 0)),
+                f"""SELECT coalesce({_review_sql('documents')}, status) AS state, count(*) AS n, coalesce(sum(page_count), 0) AS pages
+                    FROM documents WHERE tenant_id = %s GROUP BY 1""", (tenant,)).fetchall()
+        states = dict.fromkeys(("uploaded", "processing", "failed", "needs_review", "unverified", "verified"), 0)
+        states.update({r["state"]: r["n"] for r in rows})
+        return {"total": sum(states.values()), "pages": int(sum(r["pages"] for r in rows)), "states": states}
+
+    def list_documents(self, tenant: str, limit: int = 50, offset: int = 0, status: str | None = None,
+                       kind: str | None = None, sha256: str | None = None) -> list[dict]:
+        where, params = _filter_sql("documents", status, kind)
+        if sha256:
+            where += " AND sha256 = %s"
+            params.append(sha256)
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                f"SELECT {DOC_COLUMNS}, {_review_sql('documents')} AS review FROM documents WHERE tenant_id = %s{where}"
+                " ORDER BY created_at DESC LIMIT %s OFFSET %s",
+                (tenant, *params, min(max(limit, 1), 200), max(offset, 0)),
             ).fetchall()
         return [_doc_out(r) for r in rows]
 
-    def search(self, tenant: str, query: str, limit: int = 20) -> list[dict]:
+    def search(self, tenant: str, query: str, limit: int = 20, status: str | None = None, kind: str | None = None) -> list[dict]:
         compact = re.sub(r"\s+", "", storable(query or "").lower())
         if not compact:
             raise ServiceError(400, "empty_query", "query is empty")
         like = "%" + compact.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where, params = _filter_sql("d", status, kind)
         with self.pool.connection() as conn:
             rows = conn.execute(
-                f"""SELECT {', '.join('d.' + c.strip() for c in DOC_COLUMNS.split(','))}, r.text
+                f"""SELECT {', '.join('d.' + c.strip() for c in DOC_COLUMNS.split(','))}, {_review_sql('d')} AS review, r.text,
+                           (SELECT string_agg(c.text, E'\n\n' ORDER BY c.page) FROM corrections c WHERE c.document_id = d.id) AS corrected
                     FROM documents d LEFT JOIN results r ON r.document_id = d.id
                     WHERE d.tenant_id = %s
                       AND (r.search_text LIKE %s OR replace(lower(d.filename), ' ', '') LIKE %s
-                           OR EXISTS (SELECT 1 FROM corrections c WHERE c.document_id = d.id AND c.search_text LIKE %s))
+                           OR EXISTS (SELECT 1 FROM corrections c WHERE c.document_id = d.id AND c.search_text LIKE %s)){where}
                     ORDER BY d.created_at DESC LIMIT %s""",
-                (tenant, like, like, like, min(max(limit, 1), 100)),
+                (tenant, like, like, like, *params, min(max(limit, 1), 100)),
             ).fetchall()
         pattern = re.compile(r"\s*".join(map(re.escape, compact)), re.IGNORECASE)
         out = []
         for r in rows:
-            text = r.pop("text") or ""
+            text, corrected = r.pop("text") or "", r.pop("corrected") or ""
             m = pattern.search(text)
+            if not m and (in_correction := pattern.search(corrected)):  # words only a person's correction has
+                text, m = corrected, in_correction
             snippet = text[max(m.start() - 80, 0): m.end() + 80].replace("\n", " ") if m else text[:160].replace("\n", " ")
             out.append({"document": _doc_out(r), "snippet": snippet})
         return out

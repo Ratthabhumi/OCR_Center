@@ -4,8 +4,10 @@ Pages are handled one at a time (render -> OCR -> discard) so memory stays flat
 for long PDFs. PDF pages that carry a usable text layer skip OCR entirely.
 """
 
+import io
 import logging
 import re
+import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -17,6 +19,10 @@ from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageSequence, ImageSt
 from .engines import Block, Line, OCREngine, PageOCR
 
 log = logging.getLogger(__name__)
+
+# PDFium is not thread-safe. The OCR worker and page previews share this process, so every
+# call into it happens under this lock. It is never held during OCR.
+PDFIUM_LOCK = threading.Lock()
 
 PDF_MIME = "application/pdf"
 IMAGE_MIMES = {"image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp"}
@@ -99,39 +105,93 @@ def text_layer_is_usable(text: str) -> tuple[bool, str]:
 
 
 def _iter_pdf_pages(path: Path, dpi: int, max_pages: int, max_pixels: int) -> Iterator[tuple[int, str | None, str, Image.Image | None]]:
+    pdf, n = _open_pdf(path)
     try:
-        pdf = pdfium.PdfDocument(str(path))
-    except pdfium.PdfiumError as e:
-        raise ProcessingError(f"cannot open PDF: {e}") from e
-    try:
-        n = len(pdf)
         if n == 0:
             raise ProcessingError("PDF has no pages")
         if n > max_pages:
             raise ProcessingError(f"PDF has {n} pages; the limit is {max_pages}")
         for i in range(n):
-            page = pdf[i]
-            try:
-                tp = page.get_textpage()
-                text = tp.get_text_bounded().replace("\r\n", "\n")
-                tp.close()
-                ok, why = text_layer_is_usable(text)
-                if ok:
-                    yield i + 1, text, "", None
-                    continue
-                w, h = page.get_size()
-                scale = dpi / 72
-                if w * h * scale * scale > max_pixels:
-                    scale = (max_pixels / (w * h)) ** 0.5
-                bitmap = page.render(scale=scale, grayscale=True)
-                img = bitmap.to_pil()
-                bitmap.close()
-                reason = "" if why == "no text layer" else why
-                yield i + 1, None, reason, img
-            finally:
-                page.close()
+            with PDFIUM_LOCK:
+                item = _read_pdf_page(pdf, i, dpi, max_pixels)
+            yield item
     finally:
-        pdf.close()
+        with PDFIUM_LOCK:
+            pdf.close()
+
+
+def _open_pdf(path: Path) -> tuple[pdfium.PdfDocument, int]:
+    with PDFIUM_LOCK:
+        try:
+            pdf = pdfium.PdfDocument(str(path))
+        except pdfium.PdfiumError as e:
+            raise ProcessingError(f"cannot open PDF: {e}") from e
+        return pdf, len(pdf)
+
+
+def _read_pdf_page(pdf: pdfium.PdfDocument, i: int, dpi: int, max_pixels: int) -> tuple[int, str | None, str, Image.Image | None]:
+    page = pdf[i]
+    try:
+        tp = page.get_textpage()
+        text = tp.get_text_bounded().replace("\r\n", "\n")
+        tp.close()
+        ok, why = text_layer_is_usable(text)
+        if ok:
+            return i + 1, text, "", None
+        w, h = page.get_size()
+        scale = dpi / 72
+        if w * h * scale * scale > max_pixels:
+            scale = (max_pixels / (w * h)) ** 0.5
+        bitmap = page.render(scale=scale, grayscale=True)
+        img = bitmap.to_pil()
+        bitmap.close()
+        return i + 1, None, "" if why == "no text layer" else why, img
+    finally:
+        page.close()
+
+
+def preview_page(path: Path, mime: str, page_no: int, max_side: int, max_pixels: int | None = None) -> bytes | None:
+    """One page of the original as JPEG, at most `max_side` pixels on its longer side.
+    None when there is no such page. Orientation matches what OCR saw, so line boxes fit."""
+    if mime == PDF_MIME:
+        if not PDFIUM_LOCK.acquire(timeout=20):
+            raise TimeoutError("PDF renderer is busy")
+        try:
+            try:
+                pdf = pdfium.PdfDocument(str(path))
+            except pdfium.PdfiumError as e:
+                raise ProcessingError(f"cannot open PDF: {e}") from e
+            try:
+                if not 1 <= page_no <= len(pdf):
+                    return None
+                page = pdf[page_no - 1]
+                try:
+                    bitmap = page.render(scale=max_side / max(page.get_size()))
+                    img = bitmap.to_pil().convert("RGB")
+                    bitmap.close()
+                finally:
+                    page.close()
+            except pdfium.PdfiumError as e:
+                raise ProcessingError(f"cannot show this page: {e}") from e
+            finally:
+                pdf.close()
+        finally:
+            PDFIUM_LOCK.release()
+    else:
+        try:
+            with Image.open(path) as im:
+                if not 1 <= page_no <= getattr(im, "n_frames", 1):
+                    return None
+                im.seek(page_no - 1)
+                _check_pixels(im, max_pixels)
+                im.draft("RGB", (max_side, max_side))  # JPEG only: decode at a reduced size
+                img = ImageOps.exif_transpose(im).convert("RGB")
+        except (OSError, Image.DecompressionBombError) as e:
+            raise ProcessingError(f"cannot open image: {e}") from e
+        img.thumbnail((max_side, max_side), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=85)
+    return out.getvalue()
 
 
 def _check_pixels(im: Image.Image, max_pixels: int | None) -> None:

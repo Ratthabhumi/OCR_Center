@@ -1,7 +1,9 @@
 import hashlib
+import io
 import re
 import time
 
+import pytest
 from rapidfuzz.distance import Levenshtein
 
 from conftest import SAMPLES, upload, wait_done
@@ -199,3 +201,79 @@ def test_correction_tenant_isolation_and_rate_limit(make_client):
     codes = [c.get("/api/documents", headers=B).status_code for _ in range(45)]
     assert 429 in codes and codes[0] == 200
     assert c.get("/api/documents", headers=A).status_code in (200, 429)
+
+
+def test_review_state_filters_and_summary(client):
+    """A document leaves the to-check list only when the flagged pages were checked by a person."""
+    d = wait_done(client, upload(client, "invoice_scanned_2p.pdf")["id"])
+    url = f"/api/documents/{d['id']}"
+    ids = lambda **q: [x["id"] for x in client.get("/api/documents", params={"limit": 200, **q}).json()]
+    assert d["review"] == "unverified" and d["id"] in ids(status="unverified")
+
+    with client.app.state.service.pool.connection() as conn:
+        conn.execute("UPDATE documents SET warnings = '[\"page 2: low OCR confidence (41.0)\"]' WHERE id = %s", (d["id"],))
+    assert client.get(url).json()["review"] == "needs_review" and d["id"] in ids(status="needs_review")
+    client.put(url + "/pages/1/correction", json={"text": "page one"})
+    assert client.get(url).json()["review"] == "needs_review"  # the warning is about page 2
+    client.put(url + "/pages/2/correction", json={"text": "page two", "status": "NEEDS_SOURCE_VERIFICATION"})
+    assert client.get(url).json()["review"] == "needs_review"
+    client.put(url + "/pages/2/correction", json={"text": "page two"})
+    assert client.get(url).json()["review"] == "verified" and d["id"] not in ids(status="needs_review")
+
+    assert d["id"] in ids(kind="pdf") and d["id"] not in ids(kind="image")
+    assert d["id"] in ids(sha256=d["sha256"]) and ids(sha256="0" * 64) == []
+    hits = client.get("/api/documents/search", params={"q": "page two", "kind": "pdf", "status": "verified"}).json()
+    assert [h["document"]["id"] for h in hits] == [d["id"]] and "page two" in hits[0]["snippet"]
+    assert client.get("/api/documents/search", params={"q": "page two", "kind": "image"}).json() == []
+    for bad in ({"status": "nope"}, {"kind": "doc"}, {"sha256": "'; --"}):
+        assert client.get("/api/documents", params=bad).status_code == 422
+
+    s = client.get("/api/documents/summary").json()
+    assert s["total"] == sum(s["states"].values()) and s["states"]["verified"] >= 1 and s["pages"] >= 2
+
+
+@pytest.mark.parametrize("name,page,status", [("invoice_scanned_2p.pdf", 2, 200), ("invoice_scanned_2p.pdf", 3, 404), ("invoice_scanned_2p.pdf", 0, 404),
+                                              ("invoice_scan.jpg", 1, 200), ("invoice_scan.jpg", 2, 404), ("corrupt.pdf", 1, 422)])
+def test_page_image(client, name, page, status):
+    d = wait_done(client, upload(client, name)["id"])
+    r = client.get(f"/api/documents/{d['id']}/pages/{page}/image")
+    assert r.status_code == status, r.text
+    if status == 200:
+        from PIL import Image
+
+        size = Image.open(io.BytesIO(r.content)).size
+        p = client.get(f"/api/documents/{d['id']}/result").json()["result"]["pages"][page - 1]
+        assert r.headers["content-type"] == "image/jpeg" and max(size) <= 2000
+        assert abs(size[0] / size[1] - p["width"] / p["height"]) < 0.01  # line boxes fit on it
+
+
+def test_new_routes_are_tenant_scoped(make_client):
+    c = make_client(api_keys="key-a:pv-a,key-b:pv-b")
+    A, B = {"Authorization": "Bearer key-a"}, {"Authorization": "Bearer key-b"}
+    d = wait_done(c, upload(c, "invoice_lowres.jpg", headers=A)["id"], headers=A)
+    assert c.get(f"/api/documents/{d['id']}/pages/1/image", headers=B).status_code == 404
+    assert c.get("/api/documents", params={"sha256": d["sha256"]}, headers=B).json() == []
+    assert c.get("/api/documents/summary", headers=B).json()["total"] == 0
+    assert c.get("/api/documents/summary").status_code == 401
+
+
+def test_previews_while_the_worker_reads_a_pdf(client):
+    """PDFium is not thread-safe: previews and OCR in the same process must take turns."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    done = wait_done(client, upload(client, "invoice_scanned_2p.pdf")["id"])
+    busy = [upload(client, "invoice_scanned_2p.pdf")["id"] for _ in range(2)]
+    with ThreadPoolExecutor(8) as pool:
+        codes = list(pool.map(lambda i: client.get(f"/api/documents/{done['id']}/pages/{i % 2 + 1}/image").status_code, range(40)))
+    assert set(codes) == {200}
+    assert all(wait_done(client, i)["status"] == "completed" for i in busy)
+
+
+def test_ui_files_and_policy(client):
+    page = client.get("/")
+    csp = page.headers["content-security-policy"]
+    assert "unsafe-inline" not in csp and "<style" not in page.text and "onclick" not in page.text
+    for path in re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text):
+        assert client.get(path).status_code == 200, path
+    assert client.get("/static/app.css").headers["cache-control"] == "no-cache"
+    assert client.get("/static/../service.py").status_code == 404 and client.get("/static/%2e%2e/service.py").status_code == 404
