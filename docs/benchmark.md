@@ -1,10 +1,94 @@
-# Real-data benchmark (RawData screenshots)
+# OCR benchmark: Tesseract 5, OpenThai and Typhoon
 
-**Scope warning.** The owner's RawData folder holds 985 JPGs (966 are 1206x2622 phone screenshots of social posts, trading charts, AI infographics, video frames, Thai/English) and 2 MP4s. It has **no receipts, invoices, forms, scanned PDFs or photographed paper**. These results measure screenshot OCR only. They say nothing about invoices or forms; those categories are untested. 20 exact-duplicate groups (967 unique files) and 22 near-duplicate pairs were found.
+**Result, December 2026: OpenThai 2.2 OCR Text is the best fit for a machine without a GPU.** It made fewer errors than Tesseract on both private datasets at about the same speed. Typhoon OCR V2 0.8B was more accurate on screenshots but took 2 to 14 minutes per page on this CPU.
 
-**Set.** 30 pages, seeded random sample of unique files (seed 20261221): 22 portrait screenshots, 3 landscape video frames, 5 other sizes. Ground truth is my manual transcription of the main text (UI chrome and tiny text partly omitted), so it is unverified by the owner. Pages, ground truth and outputs are private and stay outside git (`data/benchmark/`, git-ignored). Harness: `scripts/benchmark.py`.
+**These numbers are provisional.** The reference text was transcribed by an AI assistant from the images and no person has checked it. Use them to compare engines, not as a guaranteed accuracy.
 
-**Engine:** Tesseract 5.3.0 `tha+eng` (Docker image, fast tessdata), CPU, 6 cores.
+## All 60 pages
+
+Error is line CER: wrong characters divided by reference characters. The two datasets are never combined.
+
+| | Tesseract 5.5.6 | OpenThai OCR Text |
+|---|---|---|
+| **Dataset A: RawData screenshots, 30 pages** | | |
+| Line CER | 15.4% | **9.9%** |
+| Thai lines / other lines | 14.7% / 15.6% | **8.7% / 10.4%** |
+| English pages (13) / mixed pages (17) | 15.2% / 15.5% | **8.9% / 10.6%** |
+| Latin words missed | 16.9% | **14.1%** |
+| Reading order | **0.88** | 0.86 |
+| Median / p95 seconds per page | 2.7 / 8.3 | 3.0 / 15.9 |
+| **Dataset B: Quant101 slide photos, 30 pages** | | |
+| Line CER | 47.4% | **3.3%** |
+| Thai lines (one page only) / other lines | 4.4% / 48.3% | **1.0% / 3.4%** |
+| Latin words missed | 52.7% | **6.4%** |
+| Reading order | 0.83 | **0.89** |
+| Median / p95 seconds per page | 3.1 / 7.6 | **2.3 / 6.1** |
+| **Both** | | |
+| Empty pages / failed pages | 0 / 0 | 0 / 0 |
+| Peak memory | **about 170 MB** | about 815 MB |
+| Model size | 5 MB | 8 MB |
+
+OpenThai was better on 23 of 30 pages in A (worse on 6) and on 28 of 30 in B (worse on 2). Resampling the pages gives a 95% interval for the gap of 1.8 to 9.0 points in A and 34 to 55 points in B. Tesseract had 5 pages in A and 20 in B with more than 30% error; OpenThai had none.
+
+Run through the product's own pipeline, the OpenThai adapter gave the same 9.9% and 3.3%.
+
+## Typhoon, on 16 pages
+
+At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen before seeing its results: the table pages, and in A a random draw. All engines are compared on those same pages.
+
+| Line CER | Tesseract | OpenThai | Typhoon 0.8B |
+|---|---|---|---|
+| A, 8 pages | 15.6% | 13.0% | **6.1%** |
+| A, Thai lines | 18.6% | 14.4% | **10.1%** |
+| B, 8 pages | 52.2% | **2.9%** | 3.6% |
+| Median seconds per page, A / B | 2.8 / 3.7 | 2.5 / 2.3 | 475 / 354 |
+
+- Typhoon used about 2.4 GB of memory for a 0.8B model. It had no failures and no cut-off answers.
+- On one slide it skipped the labels inside a picture (27% error against OpenThai's 1%).
+- Its times are pessimistic: the PC was in use, and an earlier part of the run overlapped with Docker. A GPU would change the picture.
+
+## Tables, boxes and models not run
+
+- **Table structure:** three table-like pages. Typhoon returned the slide table as HTML with the right 7 rows and 3 columns, and the other two as plain text. Tesseract and OpenThai return text only. OpenThai reads a table row by row, so wrapped cells are interleaved; most of its 29% error on the Thai table page comes from that order, not from wrong characters.
+- **Box accuracy was not measured**, because there are no hand-drawn boxes. As a cross-check, on lines both engines read alike, 88% of the Tesseract and OpenThai boxes overlap by at least half.
+- **Typhoon OCR V2 2B: not run.** The 0.8B model already took about 6 to 8 minutes per page here, and the PC had 1 to 4 GB of free memory.
+- **OpenThai OCR Markdown: not run.** It needs a custom llama.cpp build, and this PC has no C++ compiler installed.
+
+## Recommendation
+
+1. **Use OpenThai for the pilot**, with Tesseract as the automatic fallback for a page it cannot read. Turn it on with `OCR_ENGINE=openthai` ([install.md](install.md)).
+2. **The shipped default stays Tesseract** until the owner has checked the reference text and decides to switch.
+3. Reconsider Typhoon if a GPU becomes available, or for pages where table structure matters.
+
+| | Licence |
+|---|---|
+| Tesseract | Apache-2.0 |
+| OpenThai 2.2 OCR Text | Apache-2.0 |
+| Typhoon OCR V2 | Apache-2.0, plus the OpenTyphoon terms, which I have not reviewed |
+
+## Method
+
+- **Machine:** Intel i5-9500 (6 cores), 24 GB RAM, no usable GPU, Windows 11. All inference was local. No document left the machine.
+- **Data:** A is a seeded random sample of unique RawData images (seed 20261221). B is a sample of 30 of the 113 slides (seed 20261223) that deliberately includes 5 slides Tesseract had returned empty before. A contains no paper scans, invoices or forms.
+- **Reference text:** the main text of each image. Axis numbers, formulas and tiny interface text are mostly left out, so CER is measured per reference line against the best-matching output, and extra output is not penalised.
+- **Reproducibility:** the private pages, outputs and a manifest with anonymous IDs and SHA-256 hashes stay in the git-ignored `data/benchmark/`. Manifest SHA-256: `4eb40c9c3b61083651fd174d52a15bcc174cc93af743052e2bb46f4dbf64e30f`.
+
+| Engine | Version and settings |
+|---|---|
+| Tesseract | 5.5.6 from conda-forge, fast `tha` and `eng` models, product preprocessing, language `auto` |
+| OpenThai | `iapp/OpenThai2.2-OCR-Text-20261127` at `81237a7`, OpenVINO, 4 threads, original image |
+| Typhoon | `typhoon-ai/typhoon-ocr2-0.8b-GGUF` at `14d8f99`, Q8_0, llama.cpp b13633, 3 to 4 threads, the model card's prompt, temperature 0, at most 4096 output tokens |
+
+```bash
+cd scripts
+python benchmark_engines.py --engine tesseract --set ../data/benchmark --out ../data/benchmark/out/tesseract-A
+python benchmark_engines.py --engine openthai --model <model folder> --set ../data/benchmark/setB --out ../data/benchmark/out/openthai-B
+python benchmark_engines.py --engine typhoon --url http://127.0.0.1:8099 --pages 1,6,8 --set ../data/benchmark/setB --out ../data/benchmark/out/typhoon-B
+```
+
+## Earlier Tesseract-only runs
+
+These used Tesseract 5.3.0 in Docker on dataset A.
 
 | Run | Line CER | Thai-line CER | Latin word miss | Reading order | Median s/page |
 |---|---|---|---|---|---|
@@ -13,19 +97,4 @@
 | psm 3, no upscale | 0.160 | 0.144 | 0.177 | 0.884 | 3.7 |
 | psm 3 + auto-invert dark pages | 0.149 | 0.120 | 0.162 | 0.872 | not comparable (parallel runs) |
 
-Line CER = edit distance of each ground-truth line against its best-aligned OCR window / GT characters (robust to untranscribed text). Whole-page CER is 0.66 because of untranscribed text; do not read it as accuracy. Peak memory about 100 MB (tesseract child) plus 81 MB (python). Best pages: clean Thai text cards CER 0.004 to 0.04; worst: tiny-text notebook/chart screenshots and video overlays (0.3 to 0.76).
-
-**Decision.** Keep Tesseract with the current preprocessing; psm 3 beat psm 11, and dark-page inversion gave no gain so it is left off (`AUTO_INVERT=False`). No other engine was retested; PaddleOCR's earlier result is synthetic-only.
-
-**Not measured:** table extraction (no table model exists; the one Thai table page comes out as separate text blocks), bounding-box accuracy (no box ground truth), non-screenshot documents.
-
-## Language selection (`language=auto`, now the default)
-
-For each image the pipeline runs `tha+eng`; if fewer than 5% of the letters are Thai it also runs `eng` and uses that result if its mean confidence is no more than 2 points below the `tha+eng` one (OSD is not used). The language and rationale are stored per page in the result JSON; an explicit `language` overrides it.
-
-| Run (same 30 pages, same settings) | Line CER | Thai-line CER |
-|---|---|---|
-| fixed `tha+eng` | 0.149 | 0.120 |
-| `auto` | 0.148 | 0.120 |
-
-No regression and no measurable gain on this set (it has few English-only text-heavy pages). The owner's slide set (Dataset B, 113 photos) was not available to me, so the claimed benefit on English slides is unmeasured here. A low-confidence/empty page gets one 2x-upscale retry and keeps it only if clearly better; the harness `--invert` option (default off) showed no gain.
+With `auto` language selection the result was 0.148 (Thai lines 0.120), against 0.149 for fixed `tha+eng`.
