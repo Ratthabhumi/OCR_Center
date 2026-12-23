@@ -146,7 +146,9 @@ def main() -> int:
         page.get_by_role("button", name="Flag page").click()
         expect(page.locator("#docState")).to_have_text("To check")
         go("#/documents?status=needs_review")
-        check("A flagged page puts the document under To check", page.locator(f'.doc-row[href="#/doc/{pdf}"]').count() == 1 and page.locator(".nav-count").inner_text() != "")
+        expect(page.locator(f'.doc-row[href="#/doc/{pdf}"]')).to_have_count(1)
+        expect(page.locator(".nav-count")).not_to_be_empty()
+        check("A flagged page puts the document under To check", True)
         go(f"#/doc/{pdf}?page=2")
         page.get_by_role("button", name="Go back to OCR text").click()
         page.get_by_role("dialog").get_by_role("button", name="Go back to OCR text").click()
@@ -168,7 +170,7 @@ def main() -> int:
             for name, hash_ in screens.items():
                 page.set_viewport_size({"width": 1440, "height": 900})
                 go(hash_)
-                page.wait_for_function("!document.querySelector('main .loading')")
+                expect(page.locator("main .loading")).to_have_count(0)  # wait_for_function needs eval, which the page's policy blocks
                 if name.startswith("review"):
                     page.wait_for_selector(".sheet:not([hidden])")
                     lines.first.click()
