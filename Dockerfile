@@ -1,7 +1,6 @@
 FROM python:3.12-slim-bookworm
 
-# Tesseract 5 with Thai + English models. No Ghostscript: OCRmyPDF is run with
-# --output-type pdf, which does not need it (and avoids its AGPL licence).
+# Tesseract 5 with Thai + English models.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-tha tesseract-ocr-eng \
  && rm -rf /var/lib/apt/lists/*

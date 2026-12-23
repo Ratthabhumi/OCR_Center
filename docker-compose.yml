@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
 
   app:
-    image: ghcr.io/ratthabhumi/ocr_center:${OCR_VERSION:-0.1.0}
+    image: ghcr.io/ratthabhumi/ocr_center:${OCR_VERSION:-0.2.0}
     build:
       context: .
       args:

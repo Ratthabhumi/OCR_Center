@@ -63,3 +63,13 @@ CREATE TABLE IF NOT EXISTS correction_events (
     created_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS correction_events_document ON correction_events (document_id, id);
+
+-- OCR results that a later reading replaced. `results` holds the current one.
+CREATE TABLE IF NOT EXISTS result_history (
+    id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    document_id  uuid        NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+    result       jsonb       NOT NULL,
+    created_at   timestamptz NOT NULL,
+    replaced_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS result_history_document ON result_history (document_id, id);

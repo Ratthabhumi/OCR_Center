@@ -202,8 +202,10 @@ export function reviewPane({ doc, result, source, query, startPage, base, onsave
     else if (e.altKey && e.key === "ArrowDown" && mode === "lines") { e.preventDefault(); nextLow(); }
   }
   document.addEventListener("keydown", onKey);
-  const resize = new ResizeObserver(() => rows.forEach(r => r.input && grow(r.input)));
+  const growAll = () => rows.forEach(r => r.input && grow(r.input));
+  const resize = new ResizeObserver(growAll);
   resize.observe(text);
+  document.fonts.addEventListener("loadingdone", growAll); // lines wrap differently once the font is there
 
   // Start where the reader most likely wants to be: the asked page, the searched words, or the first page to check.
   const found = query ? looseRegExp(query) : null;
@@ -215,5 +217,5 @@ export function reviewPane({ doc, result, source, query, startPage, base, onsave
     if (i >= 0) focusRow(i);
   });
 
-  return { el, dirty, destroy() { document.removeEventListener("keydown", onKey); resize.disconnect(); } };
+  return { el, dirty, destroy() { document.removeEventListener("keydown", onKey); resize.disconnect(); document.fonts.removeEventListener("loadingdone", growAll); } };
 }

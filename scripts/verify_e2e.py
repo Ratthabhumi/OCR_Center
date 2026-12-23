@@ -179,7 +179,7 @@ def main() -> int:
     hits = c.get("/api/documents/search", params={"q": "สยาม ดิจิทัล"}).json()
     check("Thai search (spacing-insensitive)", d["id"] in [h["document"]["id"] for h in hits], f"'สยาม ดิจิทัล' -> {len(hits)} hits")
     sp = c.get(f"/api/documents/{docs['invoice_scanned_2p.pdf'][0]['id']}/searchable.pdf")
-    check("Searchable PDF (OCRmyPDF)", sp.status_code == 200 and sp.content.startswith(b"%PDF"), f"{len(sp.content)//1024} KB")
+    check("Searchable PDF", sp.status_code == 200 and sp.content.startswith(b"%PDF"), f"{len(sp.content)//1024} KB")
     errs = {
         "unsupported": c.post("/api/documents", files={"file": ("a.exe", b"MZ\x90\x00")}).status_code,
         "missing": c.get("/api/documents/00000000-0000-0000-0000-000000000000").status_code,
