@@ -6,12 +6,20 @@ Release notes are in [docs/releases](docs/releases).
 ## [Unreleased]
 
 ### Added
+- New web UI: overview, upload queue, side-by-side review, search with filters, document details, accuracy
+  notes and API help. Thai and English, desktop and phone.
+- `GET /api/documents/summary`, `GET /api/documents/{id}/pages/{page}/image`, and `status`, `kind` and `sha256`
+  filters on the document list. Documents carry a `review` field.
+- `scripts/check_ui.py` checks the UI in a real browser.
 - Correction history (`GET /api/documents/{id}/corrections/history`).
 - Optional OpenThai OCR Text engine with a Tesseract fallback (`OCR_ENGINE=openthai`).
 - `scripts/backup.sh` and `scripts/restore.sh`.
 - MCP `document_ocr` returns `final_text` and `corrected_pages`.
 
 ### Fixed
+- PDFium calls take turns, so two threads never use it at once (it is not thread-safe).
+- A search that only matches a correction shows the corrected text.
+- The web page's security policy no longer allows inline scripts or styles.
 - Without API keys, requests for a host name other than localhost are refused.
 - The rate limit also covers MCP. Security headers are sent on every install.
 - A result that cannot be stored no longer leaves the document in `processing`.
