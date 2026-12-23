@@ -52,7 +52,7 @@ class LocalHostOnly:
 
 class SecurityHeaders:
     CSP = (
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; "
         "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     )
 
@@ -63,7 +63,8 @@ class SecurityHeaders:
         async def with_headers(msg):
             if msg["type"] == "http.response.start":
                 h = MutableHeaders(scope=msg)
-                h["Cache-Control"] = "no-store"
+                # The UI's own files hold no document data; the browser may keep them if it revalidates.
+                h["Cache-Control"] = "no-cache" if scope["path"].startswith("/static/") else "no-store"
                 h["X-Content-Type-Options"] = "nosniff"
                 h["X-Frame-Options"] = "DENY"
                 h["Referrer-Policy"] = "no-referrer"
