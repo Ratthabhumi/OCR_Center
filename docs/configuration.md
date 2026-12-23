@@ -7,12 +7,14 @@ Settings are environment variables, or lines in a `.env` file.
 | `OCR_DATABASE_URL` | `postgresql://postgres@127.0.0.1:5432/ocr_center` | PostgreSQL connection |
 | `OCR_DATA_DIR` | `./data` | Where files are stored |
 | `OCR_API_KEYS` | empty | `key:tenant` pairs, separated by commas. Empty means no authentication |
-| `OCR_ALLOWED_HOSTS` | empty | Extra host names allowed to call `/mcp` |
+| `OCR_ALLOWED_HOSTS` | empty | Extra host names allowed to call `/mcp`, and the whole service when there are no API keys |
+| `OCR_ENGINE` | `tesseract` | `tesseract` or `openthai`, see [install.md](install.md) |
+| `OCR_OPENTHAI_DIR` | `/opt/openthai` | Folder with the OpenThai model |
 | `OCR_WORKERS` | `1` | OCR worker threads |
 | `OCR_MAX_UPLOAD_MB` | `50` | Upload size limit |
 | `OCR_MAX_PAGES` | `300` | Page limit per document |
 | `OCR_DEFAULT_LANGUAGE` | `auto` | `auto`, or a Tesseract language such as `eng` or `tha+eng` |
-| `OCR_RATE_LIMIT_PER_MIN` | `240` | REST requests per minute per tenant; `0` turns it off |
+| `OCR_RATE_LIMIT_PER_MIN` | `240` | REST and MCP requests per minute per tenant; `0` turns it off |
 | `OCR_MAX_ATTEMPTS` | `3` | Attempts before a crashing job is marked failed |
 | `OCR_MAX_PAGE_PIXELS` | `60000000` | Larger PDF pages are rendered at a lower resolution |
 | `OCR_DEMO_MODE` | `false` | Anonymous public demo, see [demo.md](demo.md) |

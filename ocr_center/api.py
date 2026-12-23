@@ -1,7 +1,6 @@
 """FastAPI app: REST API, web UI and the MCP endpoint (/mcp) in one process."""
 
 import logging
-import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib import resources
@@ -18,7 +17,7 @@ from . import demo, mcp_server
 from .app_factory import build_service
 from .auth import tenant_from_headers
 from .config import Settings, get_settings
-from .middleware import BodyLimit, DemoHeaders
+from .middleware import BodyLimit, LocalHostOnly, SecurityHeaders
 from .service import ServiceError
 from .worker import Worker
 
@@ -102,21 +101,12 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         header = settings.client_ip_header and request.headers.get(settings.client_ip_header)
         return header or (request.client.host if request.client else "unknown")
 
-    hits: dict[str, list[float]] = {}
-
     def tenant(request: Request) -> str:
         if guard:
             guard.check_request(client_ip(request))
             return demo.tenant_for(request.cookies.get(demo.COOKIE))
         t = tenant_from_headers(request.headers, settings)
-        if settings.rate_limit_per_min > 0:
-            now = time.monotonic()
-            window = [x for x in hits.get(t, []) if now - x < 60]
-            if len(window) >= settings.rate_limit_per_min:
-                hits[t] = window
-                raise ServiceError(429, "rate_limited", "too many requests; slow down")
-            window.append(now)
-            hits[t] = window
+        service.check_rate(t)
         return t
 
     Tenant = Annotated[str, Depends(tenant)]
@@ -233,6 +223,11 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         service.delete_correction(t, doc_id, page)
         return Response(status_code=204)
 
+    @app.get("/api/documents/{doc_id}/corrections/history", tags=["results"])
+    def get_correction_history(t: Tenant, doc_id: str) -> list[dict]:
+        """Every correction saved or removed, oldest first, with the OCR text it applied to."""
+        return service.correction_history(t, doc_id)
+
     @app.post("/api/documents/{doc_id}/reprocess", status_code=202, tags=["documents"])
     def reprocess(t: JobTenant, doc_id: str, language: str | None = Query(None)) -> dict:
         """Queue the document for OCR again (e.g. after a failure, or with another language)."""
@@ -244,9 +239,10 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return Response(status_code=204)
 
     app.add_middleware(BodyLimit, max_bytes=settings.max_upload_bytes + 1_000_000, message=f"file exceeds {settings.max_upload_mb} MB")
-    if guard:
-        app.add_middleware(DemoHeaders)
-    else:
+    app.add_middleware(SecurityHeaders)
+    if settings.dev_mode:
+        app.add_middleware(LocalHostOnly, extra_hosts=extra_hosts)
+    if not guard:
         # MCP streamable HTTP endpoint at /mcp. Must be last: Mount("/") matches everything.
         app.mount("/", mcp_app)
     return app

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import BinaryIO
@@ -20,7 +21,7 @@ from psycopg_pool import ConnectionPool
 
 from .config import Settings
 from .engines import OCREngine
-from .pipeline import IMAGE_MIMES, PDF_MIME, ProcessingError, process_file, sniff_mime
+from .pipeline import IMAGE_MIMES, PDF_MIME, ProcessingError, ProcessResult, process_file, sniff_mime
 from .storage import Storage
 
 log = logging.getLogger(__name__)
@@ -39,6 +40,17 @@ class ServiceError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
+def storable(text: str) -> str:
+    """PostgreSQL text holds neither NUL nor lone surrogates; refuse them instead of failing later."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ServiceError(400, "invalid_text", "text is not valid Unicode") from None
+    if "\x00" in text:
+        raise ServiceError(400, "invalid_text", "text contains a NUL character")
+    return text
+
+
 def not_found() -> ServiceError:
     return ServiceError(404, "not_found", "document not found")
 
@@ -50,15 +62,30 @@ class DocumentService:
         self.settings = settings
         self.engine = engine
         self.work_available = threading.Event()
+        self._hits: dict[str, list[float]] = {}
+        self._hits_guard = threading.Lock()
         self._pdf_locks: dict[str, threading.Lock] = {}
         self._pdf_locks_guard = threading.Lock()
         self._languages = set(engine.available_languages()) if hasattr(engine, "available_languages") else None
+
+    def check_rate(self, tenant: str) -> None:
+        """Per-tenant request limit, shared by REST and MCP. In memory, one process."""
+        limit = self.settings.rate_limit_per_min
+        if limit <= 0:
+            return
+        now = time.monotonic()
+        with self._hits_guard:
+            window = [x for x in self._hits.get(tenant, []) if now - x < 60]
+            self._hits[tenant] = window
+            if len(window) >= limit:
+                raise ServiceError(429, "rate_limited", "too many requests; slow down")
+            window.append(now)
 
     # ---------------------------------------------------------------- upload
     def upload(self, tenant: str, filename: str, stream: BinaryIO, language: str | None = None) -> dict:
         language = (language or self.settings.default_language).strip()
         self._check_language(language)
-        filename = (Path(filename or "upload").name or "upload")[:255]
+        filename = (Path(storable(filename or "upload")).name or "upload")[:255]
         limit = self.settings.max_upload_bytes
         sha = hashlib.sha256()
         size = 0
@@ -144,26 +171,40 @@ class DocumentService:
     def set_correction(self, tenant: str, doc_id: str, page: int, text: str, status: str = "HUMAN_VERIFIED") -> dict:
         if status not in ("HUMAN_VERIFIED", "NEEDS_SOURCE_VERIFICATION"):
             raise ServiceError(400, "invalid_status", "status must be HUMAN_VERIFIED or NEEDS_SOURCE_VERIFICATION")
-        doc = self.get_result_doc(tenant, doc_id)
-        if not any(p["page"] == page for p in doc["result"]["pages"]):
+        machine = next((p["machine_text"] for p in self.get_result(tenant, doc_id)["pages"] if p["page"] == page), None)
+        if machine is None:
             raise ServiceError(404, "page_not_found", f"document has no page {page}")
         if len(text) > 200_000:
             raise ServiceError(413, "text_too_large", "correction is too large")
-        with self.pool.connection() as conn:
+        storable(text)
+        with self.pool.connection() as conn, conn.transaction():
             conn.execute(
                 """INSERT INTO corrections (document_id, page, text, status, search_text) VALUES (%s, %s, %s, %s, %s)
                    ON CONFLICT (document_id, page) DO UPDATE SET text = EXCLUDED.text, status = EXCLUDED.status,
                        search_text = EXCLUDED.search_text, updated_at = now()""",
                 (uuid.UUID(str(doc_id)), page, text, status, re.sub(r"\s+", "", text.lower())))
+            conn.execute(
+                "INSERT INTO correction_events (document_id, page, action, text, status, machine_text) VALUES (%s, %s, 'saved', %s, %s, %s)",
+                (uuid.UUID(str(doc_id)), page, text, status, machine))
         return {"page": page, "status": status, "text": text}
 
     def delete_correction(self, tenant: str, doc_id: str, page: int) -> None:
         doc = self._row(tenant, doc_id)
-        with self.pool.connection() as conn:
-            conn.execute("DELETE FROM corrections WHERE document_id = %s AND page = %s", (doc["id"], page))
+        with self.pool.connection() as conn, conn.transaction():
+            if conn.execute("DELETE FROM corrections WHERE document_id = %s AND page = %s", (doc["id"], page)).rowcount:
+                conn.execute(
+                    """INSERT INTO correction_events (document_id, page, action, machine_text)
+                       SELECT %s, %s, 'removed', (SELECT p->>'text' FROM results r, jsonb_array_elements(r.result->'pages') p
+                                                  WHERE r.document_id = %s AND (p->>'page')::int = %s)""",
+                    (doc["id"], page, doc["id"], page))
 
-    def get_result_doc(self, tenant: str, doc_id: str) -> dict:
-        return self.get_result(tenant, doc_id)
+    def correction_history(self, tenant: str, doc_id: str) -> list[dict]:
+        """Every saved or removed correction, oldest first."""
+        doc = self._row(tenant, doc_id)
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT page, action, text, status, machine_text, created_at FROM correction_events"
+                                " WHERE document_id = %s ORDER BY id", (doc["id"],)).fetchall()
+        return [{**r, "created_at": r["created_at"].isoformat()} for r in rows]
 
     def original_file(self, tenant: str, doc_id: str) -> tuple[Path, dict]:
         doc = self._row(tenant, doc_id, ", storage_key")
@@ -181,7 +222,7 @@ class DocumentService:
         return [_doc_out(r) for r in rows]
 
     def search(self, tenant: str, query: str, limit: int = 20) -> list[dict]:
-        compact = re.sub(r"\s+", "", (query or "").lower())
+        compact = re.sub(r"\s+", "", storable(query or "").lower())
         if not compact:
             raise ServiceError(400, "empty_query", "query is empty")
         like = "%" + compact.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -287,7 +328,13 @@ class DocumentService:
             log.exception("processing %s failed", job["id"])
             self._fail(job, f"{type(e).__name__}: {e}"[:500], retry=job["attempts"] < self.settings.max_attempts)
             return
+        try:
+            self._store_result(job, res)
+        except Exception as e:  # otherwise the document would stay 'processing' until a restart
+            log.exception("storing the result of %s failed", job["id"])
+            self._fail(job, f"could not store the result: {type(e).__name__}", retry=job["attempts"] < self.settings.max_attempts)
 
+    def _store_result(self, job: dict, res: ProcessResult) -> None:
         result = {
             "document_id": str(job["id"]),
             "source": {"filename": job["filename"], "sha256": job["sha256"].strip(), "mime_type": job["mime_type"]},

@@ -35,7 +35,7 @@ def make_client(database_url, data_dir):
 
     def _make(**overrides) -> TestClient:
         settings = Settings(database_url=database_url, data_dir=data_dir, **overrides)
-        c = TestClient(create_app(settings))
+        c = TestClient(create_app(settings), base_url="http://localhost")
         c.__enter__()  # runs lifespan: schema, worker, MCP session manager
         clients.append(c)
         return c

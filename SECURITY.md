@@ -29,7 +29,8 @@ and there is no formal SLA.
 - Original files are never modified or executed.
 - MCP over HTTP validates the `Host` header (`OCR_ALLOWED_HOSTS`) against DNS
   rebinding; local-path uploads are refused over HTTP.
-- A per-tenant rate limit on the REST API, not on MCP (default 240 per minute, in memory).
+- One per-tenant rate limit for REST and MCP (default 240 per minute, in memory).
+- Without API keys, only local host names are answered (DNS rebinding).
 - Docker Compose binds the app to `127.0.0.1`.
 - Repository: secret scanning and push protection enabled.
 
@@ -38,7 +39,7 @@ and there is no formal SLA.
 - Per-tenant quotas, and a rate limiter shared between replicas (a per-process request limit exists)
 - HTTPS termination / reverse-proxy deployment configuration
 - User accounts, OAuth, key rotation and management (keys live in an environment variable)
-- Backup and tested restore procedure for PostgreSQL and the file volume
+- Scheduled or off-machine backups (manual backup and restore scripts exist and are tested in CI)
 - Structured audit logging, metrics and alerting
 - Malware scanning of uploads, retention policy
 - Independent security review

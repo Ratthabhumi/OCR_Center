@@ -59,7 +59,8 @@ modified. Their SHA-256 is stored and echoed in every structured result, so any
 output can be traced back to the exact source file.
 
 **Engine behind an interface.** Engine choice should follow measured accuracy
-on real documents, so the engine is isolated behind `OCREngine`.
+on real documents, so the engine is isolated behind `OCREngine`. Tesseract is the default; OpenThai OCR Text
+is optional and falls back to Tesseract page by page.
 
 ## Deployment
 

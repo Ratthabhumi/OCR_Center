@@ -10,5 +10,7 @@ def build_service(settings: Settings) -> DocumentService:
     pool = create_pool(settings)
     apply_schema(pool)
     engine = get_engine("tesseract", tessdata_dir=settings.tessdata_dir, timeout_s=settings.ocr_timeout_s)
+    if settings.engine != "tesseract":
+        engine = get_engine(settings.engine, model_dir=settings.openthai_dir, fallback=engine)
     storage = LocalStorage(settings.data_dir / "files")
     return DocumentService(pool, storage, settings, engine)

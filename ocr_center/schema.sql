@@ -50,3 +50,16 @@ CREATE TABLE IF NOT EXISTS corrections (
     updated_at   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (document_id, page)
 );
+
+-- Append-only log of every correction: `corrections` holds the current text, this holds how it got there.
+CREATE TABLE IF NOT EXISTS correction_events (
+    id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    document_id   uuid        NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+    page          integer     NOT NULL,
+    action        text        NOT NULL CHECK (action IN ('saved', 'removed')),
+    text          text,
+    status        text,
+    machine_text  text,       -- the OCR text of the page at that moment; reprocessing replaces `results`
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS correction_events_document ON correction_events (document_id, id);

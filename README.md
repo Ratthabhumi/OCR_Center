@@ -111,7 +111,8 @@ images, so I read this as a result for my setup and not a verdict on PaddleOCR.
 
 I kept the OCR engine behind a small adapter
 ([`engines/__init__.py`](ocr_center/engines/__init__.py)) so I can replace it
-without changing the API.
+without changing the API. OpenThai OCR Text is available as an optional second engine
+([how to turn it on](docs/install.md)); it did better on my real images, see below.
 
 ### Everything else
 
@@ -126,44 +127,17 @@ without changing the API.
 
 ## OCR benchmark results
 
-I tested on two sets of real images. They are private, so they are not in this
-repository. I keep their results separate because only one set has ground truth.
+I compared engines on two private sets of real images, 30 pages each. The numbers are
+the share of characters read wrong, on a PC without a GPU.
 
-### RawData: phone screenshots
-
-The folder has 985 images: social posts, trading charts, infographics and video
-frames. The benchmark uses 30 of them, picked at random, with Tesseract 5.3.0 on
-CPU.
-
-| Setting | Line error rate | Thai-line error rate |
+| Dataset | Tesseract 5 (default) | OpenThai OCR Text (optional) |
 |---|---|---|
-| `tha+eng` | 0.149 | 0.120 |
-| `auto` (default) | 0.148 | 0.120 |
+| RawData: phone screenshots | 15.4% | 9.9% |
+| Quant101: photographed slides | 47.4% | 3.3% |
 
-- Clean Thai text cards were the best pages, with error rates under 0.05. Tiny text
-  in charts and video overlays was the worst, at 0.3 to 0.76.
-- `auto` made no measurable difference on this set. Few of the pages are mostly
-  English, which is the case it was added for.
-- Inverting dark pages did not help, so it is switched off.
-- A page took about 5 seconds.
-
-**The ground truth has not been independently verified.** It was transcribed by
-hand as part of the AI-assisted work on this project, and I have not checked it
-myself. It covers the main text of each image and leaves out some small text and
-interface labels. The method and full results are in
-[docs/benchmark.md](docs/benchmark.md).
-
-### Quant101: photographed slides
-
-I ran 113 slide photos through OCR. There is no ground truth for them, so **I have
-no accuracy figure for this set**.
-
-- 96 images produced text and 17 produced none.
-- Median confidence was 83.4 across the 96 images with text, and 9 of them were
-  below 60.
-- One slide says "$1" but was read as "$4", with a confidence of 84. A high score
-  does not mean the text is right.
-- Formulas, charts and small numbers were the weakest areas.
+**The reference text was transcribed by an AI assistant and has not been checked by a
+person**, so these numbers are provisional. Neither set has invoices, forms or paper scans.
+[docs/benchmark.md](docs/benchmark.md) has the method, Typhoon OCR results and limits.
 
 ## Local installation
 
@@ -245,18 +219,18 @@ claude mcp add --transport http ocr-center http://localhost:8000/mcp
 ```
 
 It also runs over stdio. [docs/mcp.md](docs/mcp.md) has the setup for both.
-Corrections are not available over MCP yet: `document_ocr` returns the OCR text.
+`document_ocr` returns the OCR text and, in `final_text`, the text with corrections.
 
 ## Testing
 
 ```bash
-pytest -q                      # 29 tests, using real PostgreSQL and Tesseract
+pytest -q                      # 46 tests, using real PostgreSQL and Tesseract
 python scripts/verify_e2e.py   # 24 checks against a running service
 ```
 
 GitHub Actions runs both on every push. It also builds the Docker Compose setup,
 processes a file, and checks that the result and a correction are still there after a
-restart. Then it runs the demo mode with 0.1 CPU and 512 MB, the size of Render's free plan.
+restart and after a backup and restore, with two tenants. Then it runs the demo mode with 0.1 CPU and 512 MB, the size of Render's free plan.
 
 The 24 checks cover Thai and English extraction, a 40-page scanned PDF (152 MB peak
 server memory), recovery after a crash, MCP over HTTP and stdio, and tenant isolation. A
@@ -267,8 +241,8 @@ the software works. They do not show how accurate it is on real documents.
 
 ## Known limitations and security
 
-- Accuracy on real images is measured on 30 screenshots only. I have no figures for
-  photographed slides, paper scans, invoices or forms.
+- Accuracy on real images is measured on 30 screenshots and 30 slide photos, with reference
+  text no person has checked. I have no figures for paper scans, invoices or forms.
 - Tesseract struggles with small text, busy or dark screenshots, angled photos,
   formulas and charts.
 - Tables come out as lines of text. There is no table extraction.
@@ -288,10 +262,10 @@ the one setup I made for public access. It deletes uploads and results after 15 
 - With no API keys set, there is no authentication. Docker Compose binds to
   `127.0.0.1` for that reason.
 - Uploads have size and page limits, and original files are never modified.
-- The rate limit covers the REST API only. It is kept in memory, so it is not shared
+- REST and MCP share one rate limit per tenant. It is kept in memory, so it is not shared
   between processes.
 
-HTTPS setup, user accounts, key rotation, tested backups, monitoring and malware
+HTTPS setup, user accounts, key rotation, scheduled backups, monitoring and malware
 scanning are not in place. [SECURITY.md](SECURITY.md) has the full list and explains
 how to report a problem.
 
