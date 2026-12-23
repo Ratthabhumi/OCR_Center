@@ -7,12 +7,14 @@ the axe accessibility rules on every screen.
 """
 
 import argparse
+import json
 import re
 import sys
 import time
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from pypdfium2 import PdfDocument
 
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 WIDTHS = [(320, 640), (375, 812), (768, 1024), (1024, 768), (1440, 900)]
@@ -85,6 +87,21 @@ def main() -> int:
         page.wait_for_selector(".box")
         lines.nth(index).click()
         page.wait_for_selector(".line.active .crop")
+        # ---- a wrapped line must show all its rows, also when the font arrives after the text
+        cut = []
+        for w, h in WIDTHS:
+            fresh = browser.new_context(viewport={"width": w, "height": h}, storage_state=ctx.storage_state(), locale="en-GB")  # empty font cache
+            view = fresh.new_page()
+            view.route("**/*.woff2", lambda route: (time.sleep(0.3), route.continue_()))
+            view.goto(f"{base}/#/doc/{image}")
+            view.wait_for_selector(".line textarea")
+            view.evaluate("document.fonts.ready.then(() => 0)")
+            view.wait_for_timeout(1500)
+            n = view.evaluate("[...document.querySelectorAll('.line textarea')].filter(t => t.scrollHeight > t.clientHeight + 2).length")
+            if n:
+                cut.append(f"{n}@{w}")
+            fresh.close()
+        check("No line of text is cut off", not cut, ", ".join(cut))
         fit = page.evaluate("""([doc, needle]) => import('/static/js/core.js').then(c => c.getJson(`/api/documents/${doc}/result`)).then(r => {
             const p = r.result.pages[0], line = p.blocks.flatMap(b => b.lines).find(l => l.text.includes(needle));
             const s = document.querySelector('.sheet').getBoundingClientRect(), b = document.querySelector('.box.on').getBoundingClientRect();
@@ -129,13 +146,35 @@ def main() -> int:
         page.locator(".history summary").first.click()
         sha = call(f"/api/documents/{image}")["sha256"]
         same = page.evaluate("""async id => { const c = await import('/static/js/core.js'); return c.sha256(await (await c.api(`/api/documents/${id}/original`)).blob()); }""", image)
-        check("Details show the history and the file hash", page.locator(".history li").count() == 1 and page.get_by_text(sha).is_visible())
+        check("Details show the history and the file hash", page.locator(".history summary").count() == 1 and page.get_by_text(sha).is_visible())
         check("The stored original still has that hash", same in (sha, None), "" if same else "not checked: needs https or localhost")
         page.get_by_role("button", name="Export").click()
         with page.expect_download() as dl:
             page.get_by_role("button", name="Download Text").click()
         check("Text export has the correction", word in Path(dl.value.path()).read_text(encoding="utf-8"))
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="Download JSON").click()
+        exported = json.loads(Path(dl.value.path()).read_text(encoding="utf-8"))
+        check("JSON export has the OCR result and the correction", exported["text"] == machine and word in exported["corrections"][0]["text"])
+        button = page.get_by_role("button", name="Download Searchable PDF")
+        if button.is_enabled():  # off in the demo
+            with page.expect_download() as dl:
+                button.click()
+            text = PdfDocument(dl.value.path())[0].get_textpage().get_text_range()
+            check("Searchable PDF has the correction", word in text and "กรุงเทพมหานคร" in text)
         page.keyboard.press("Escape")
+
+        # ---- read it again in another language: nothing is lost
+        page.get_by_role("button", name="Read again").click()
+        page.get_by_label("Language in the document").select_option("eng")
+        page.get_by_role("dialog").get_by_role("button", name="Read again").click()
+        page.get_by_text("Reading 1:").wait_for(timeout=120_000)
+        page.get_by_text("Page 1: compare the text").click()
+        expect(page.locator(".compare").last).to_contain_text("55,640.00")
+        again = call(f"/api/documents/{image}/result")
+        old = call(f"/api/documents/{image}/result/history")
+        check("Reading again keeps the old text and the correction", old[0]["result"] == stored["result"]
+              and again["text"] != machine and again["final_text"] == stored["final_text"])
 
         # ---- PDF pages, flag, revert
         go(f"#/doc/{pdf}")

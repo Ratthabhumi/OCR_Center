@@ -5,7 +5,13 @@ Release notes are in [docs/releases](docs/releases).
 
 ## [Unreleased]
 
+## [0.2.0] - pre-release
+
 ### Added
+- Reprocessing keeps the earlier OCR result: `GET /api/documents/{id}/result/history`, and "Earlier readings" under Details.
+- Operator guide (`docs/operations.md`). Backups say what they contain, and `restore.sh --check` tests one without restoring it.
+- `scripts/verify_reference.py` to check the benchmark's reference text by hand. The benchmark reports checked and unchecked pages apart.
+- `/health` shows the version.
 - New web UI: overview, upload queue, side-by-side review, search with filters, document details, accuracy
   notes and API help. Thai and English, desktop and phone.
 - `GET /api/documents/summary`, `GET /api/documents/{id}/pages/{page}/image`, and `status`, `kind` and `sha256`
@@ -16,7 +22,15 @@ Release notes are in [docs/releases](docs/releases).
 - `scripts/backup.sh` and `scripts/restore.sh`.
 - MCP `document_ocr` returns `final_text` and `corrected_pages`.
 
+### Changed
+- The searchable PDF has the text of the stored result with corrections applied, and is no longer a new Tesseract
+  run. OCRmyPDF is no longer needed.
+
 ### Fixed
+- Review: a long line could be cut to one row when the font loaded after the text.
+- A re-read that fails no longer hides the earlier result.
+- A document that keeps stopping the service is given up instead of being tried at every start.
+- A backup from an older version can be restored after a newer version has started once.
 - PDFium calls take turns, so two threads never use it at once (it is not thread-safe).
 - A search that only matches a correction shows the corrected text.
 - The web page's security policy no longer allows inline scripts or styles.

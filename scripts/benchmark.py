@@ -39,6 +39,7 @@ from rapidfuzz.distance import Levenshtein
 
 from ocr_center import pipeline
 from ocr_center.engines.tesseract import TesseractEngine
+from verify_reference import statuses
 
 THAI = re.compile("[\u0e00-\u0e7f]")
 MATCH_MIN = 50  # a GT line counts as "found" for ordering when its alignment score is >= this
@@ -147,7 +148,7 @@ def main() -> int:
         seconds_median=round(statistics.median(secs), 2), seconds_max=max(secs), seconds_total=round(sum(secs), 1),
         peak_rss_mb_python=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
         peak_rss_mb_tesseract_child=round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024),
-        gt_chars=t["c"],
+        gt_chars=t["c"], reference_pages_verified_by_a_person=sum(v == "verified" for v in statuses(args.set).values()),
     )
     (args.out / "summary.json").write_text(json.dumps(dict(summary=summary, pages=rows), ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False))

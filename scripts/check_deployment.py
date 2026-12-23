@@ -75,7 +75,13 @@ if mode == "seed":
         for text in ("first correction", "ตรวจแล้ว corrected by hand"):
             r = http("PUT", f"/api/documents/{doc}/pages/1/correction", "key-a", json.dumps({"text": text}).encode())
             assert r[0] == 200, r
-        docs[doc] = {"sha256": sha, "text": json.loads(http("GET", f"/api/documents/{doc}/result", "key-a")[1])["text"]}
+        text = json.loads(http("GET", f"/api/documents/{doc}/result", "key-a")[1])["text"]
+        assert http("POST", f"/api/documents/{doc}/reprocess", "key-a", b"")[0] == 202
+        for _ in range(90):
+            if json.loads(http("GET", f"/api/documents/{doc}/status", "key-a")[1])["status"] == "completed":
+                break
+            time.sleep(1)
+        docs[doc] = {"sha256": sha, "text": text}
     state.write_text(json.dumps(docs), encoding="utf-8")
 
 docs = json.loads(state.read_text(encoding="utf-8"))
@@ -87,10 +93,12 @@ for doc, want in docs.items():
     check("latest correction applied", res["final_text"].startswith("ตรวจแล้ว corrected by hand"))
     history = json.loads(http("GET", f"/api/documents/{doc}/corrections/history", "key-a")[1])
     check("both corrections in the history", [h["text"] for h in history] == ["first correction", "ตรวจแล้ว corrected by hand"])
+    earlier = json.loads(http("GET", f"/api/documents/{doc}/result/history", "key-a")[1])
+    check("the result from before reprocessing is kept", ["\n\n".join(p["text"] for p in e["result"]["pages"]).strip() for e in earlier] == [want["text"]])
     check("searchable PDF", http("GET", f"/api/documents/{doc}/searchable.pdf", "key-a")[1][:5] == b"%PDF-")
     got = mcp("document_ocr", "key-a", document_id=doc)["structuredContent"]
     check("MCP returns the same text and correction", got["text"] == want["text"] and got["corrected_pages"] == [1])
-    paths = ("", "/status", "/result", "/result.md", "/result.txt", "/original", "/searchable.pdf", "/corrections/history")
+    paths = ("", "/status", "/result", "/result.md", "/result.txt", "/original", "/searchable.pdf", "/corrections/history", "/result/history")
     check("tenant B gets 404 on every REST read", all(http("GET", f"/api/documents/{doc}{p}", "key-b")[0] == 404 for p in paths))
     check("tenant B cannot correct, reprocess or delete", [
         http("PUT", f"/api/documents/{doc}/pages/1/correction", "key-b", b'{"text":"x"}')[0],

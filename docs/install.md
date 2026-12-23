@@ -29,16 +29,9 @@ To run your own code instead of the released image, clone the repository and use
 Documents, results and corrections are in two Docker volumes, `pgdata` and `files`.
 They survive `docker compose down`, restarts and upgrades.
 
-## Back up and restore
+## Back up, restore and troubleshoot
 
-From a clone of the repository (Linux, macOS, or Git Bash on Windows):
-
-```bash
-scripts/backup.sh ../ocr-backup      # stops the app for a moment; the folder must be new
-scripts/restore.sh ../ocr-backup     # only into an install without documents
-```
-
-The backup holds your documents unencrypted. Keep it private, and keep a copy on another disk.
+See the [operator guide](operations.md).
 
 ## Use the OpenThai engine (optional)
 
@@ -52,8 +45,7 @@ OCR_ENGINE=openthai
 
 Then run `docker compose up -d --build`. The build downloads the model (about 8 MB) from
 Hugging Face and checks its hashes. If the engine fails on a page or finds no text, that
-page goes to Tesseract with a warning. To go back, set `OCR_ENGINE=tesseract`. The
-searchable PDF always uses Tesseract.
+page goes to Tesseract with a warning. To go back, set `OCR_ENGINE=tesseract`.
 
 ## Upgrade
 
@@ -63,7 +55,8 @@ Download the new `docker-compose.yml`, then:
 docker compose pull && docker compose up -d
 ```
 
-The database schema is updated at startup. There is no downgrade path, so make a backup first.
+The database schema is updated at startup. There is no downgrade path, so make a
+[backup](operations.md#4-back-up) first.
 
 ## Remove
 

@@ -13,6 +13,7 @@
 | Worker | `ocr_center/worker.py` | Claims queued documents with `FOR UPDATE SKIP LOCKED`, runs the pipeline, records results or errors |
 | Pipeline | `ocr_center/pipeline.py` | Per page: text-layer check, render, preprocess, OCR, build text / Markdown / JSON |
 | Engines | `ocr_center/engines/` | `OCREngine` interface; `tesseract.py` is the current implementation |
+| Searchable PDF | `ocr_center/searchable.py` | Puts the stored text, corrections applied, behind the original pages |
 | Storage | `ocr_center/storage.py` | `Storage` protocol; local filesystem implementation under `OCR_DATA_DIR/files/<tenant>/<id>/` |
 | MCP | `ocr_center/mcp_server.py` | Seven tools that wrap the service layer; Streamable HTTP and stdio entry point |
 | Schema | `ocr_center/schema.sql` | Idempotent schema applied at startup |
@@ -26,6 +27,10 @@
 - `results`: one row per completed document: `text`, `markdown`, `result`
   (JSONB), and `search_text` (lower-cased, whitespace removed) with a `pg_trgm`
   GIN index. Deleted with its document (`ON DELETE CASCADE`).
+- `result_history`: OCR results that a later reading replaced. The old row is copied in the
+  transaction that stores the new one.
+- `corrections`: the text a person saved for a page. `correction_events` is the append-only log of
+  every save and removal, with the OCR text it applied to.
 
 ## Design decisions and trade-offs
 
@@ -59,6 +64,10 @@ recomposed to `ำ`.
 modified. Their SHA-256 is stored and echoed in every structured result, so any
 output can be traced back to the exact source file.
 
+**The searchable PDF is written, not recognised.** It uses the lines and boxes of the stored result, so
+it says what the web page says. OCRmyPDF was used before; it can only add what an engine reads at that
+moment, which left out corrections and ignored the selected engine.
+
 **Engine behind an interface.** Engine choice should follow measured accuracy
 on real documents, so the engine is isolated behind `OCREngine`. Tesseract is the default; OpenThai OCR Text
 is optional and falls back to Tesseract page by page.
@@ -66,6 +75,6 @@ is optional and falls back to Tesseract page by page.
 ## Deployment
 
 `docker-compose.yml` runs two containers: `app` (this service, with Tesseract
-and OCRmyPDF installed) and `db` (`postgres:16`). Volumes `pgdata` and `files`
+installed) and `db` (`postgres:16`). Volumes `pgdata` and `files`
 hold all state. The app port is bound to `127.0.0.1` because the default
 configuration has no authentication.

@@ -15,7 +15,7 @@ Settings are environment variables, or lines in a `.env` file.
 | `OCR_MAX_PAGES` | `300` | Page limit per document |
 | `OCR_DEFAULT_LANGUAGE` | `auto` | `auto`, or a Tesseract language such as `eng` or `tha+eng` |
 | `OCR_RATE_LIMIT_PER_MIN` | `240` | REST and MCP requests per minute per tenant; `0` turns it off |
-| `OCR_MAX_ATTEMPTS` | `3` | Attempts before a crashing job is marked failed |
+| `OCR_MAX_ATTEMPTS` | `3` | Attempts before a crashing job is given up. Restarts during the job count |
 | `OCR_MAX_PAGE_PIXELS` | `60000000` | Larger PDF pages are rendered at a lower resolution |
 | `OCR_DEMO_MODE` | `false` | Anonymous public demo, see [demo.md](demo.md) |
 | `OCR_CLIENT_IP_HEADER` | empty | Demo only: header with the client IP. Use one the proxy overwrites, not `X-Forwarded-For` |
