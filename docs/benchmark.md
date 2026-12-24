@@ -57,8 +57,8 @@ At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen bef
 ## Recommendation
 
 1. **Use OpenThai for the pilot**, with Tesseract as the automatic fallback for a page it cannot read. Turn it on with `OCR_ENGINE=openthai` ([install.md](install.md)).
-2. **The shipped default stays Tesseract** until the owner has checked the reference text and decides to switch.
-3. Reconsider Typhoon if a GPU becomes available, or for pages where table structure matters.
+2. **On 23 December 2026 the owner chose OpenThai for the local pilot** ([`.env.pilot.example`](../.env.pilot.example)), knowing that these numbers are provisional. The app without settings and the public demo stay on Tesseract, which needs no model and little memory.
+3. Typhoon is benchmark-only and cannot be selected in the app. Reconsider it if a GPU becomes available, or for pages where table structure matters.
 
 | | Licence |
 |---|---|
@@ -70,7 +70,7 @@ At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen bef
 
 - **Machine:** Intel i5-9500 (6 cores), 24 GB RAM, no usable GPU, Windows 11. All inference was local. No document left the machine.
 - **Data:** A is a seeded random sample of unique RawData images (seed 20261221). B is a sample of 30 of the 113 slides (seed 20261223) that deliberately includes 5 slides Tesseract had returned empty before. A contains no paper scans, invoices or forms.
-- **Reference text:** the main text of each image. Axis numbers, formulas and tiny interface text are mostly left out, so CER is measured per reference line against the best-matching output, and extra output is not penalised.
+- **Reference text:** the main text of each image. Axis numbers, formulas and tiny interface text are mostly left out, so CER is measured per reference line against the best-matching output, and extra output is not penalised. An engine that invents text is therefore scored too well.
 - **Reproducibility:** the private pages, outputs and a manifest with anonymous IDs and SHA-256 hashes stay in the git-ignored `data/benchmark/`. Manifest SHA-256: `4eb40c9c3b61083651fd174d52a15bcc174cc93af743052e2bb46f4dbf64e30f`.
 
 | Engine | Version and settings |
@@ -103,7 +103,7 @@ read again, only scored against the corrected reference. `summary.json` has one 
 one for unverified pages, never a mix, each by language and category, with empty pages, failures, missing
 lines and time. Failed and empty pages count as fully wrong. **On 23 December 2026, 0 of 60 pages were verified.**
 
-The default engine should change only after the verified block supports it.
+If the verified block does not support OpenThai, the choice for the pilot should be made again.
 
 ## Earlier Tesseract-only runs
 

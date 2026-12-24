@@ -73,7 +73,7 @@ def document_upload(
     """Upload a PDF or image for OCR.
 
     Give the file as base64 in `content_base64`, or (stdio only) a local `path`.
-    `language` is a Tesseract language string, default "tha+eng".
+    `language` is a Tesseract language string, or "auto" (the default).
     Waits up to `wait_seconds` (max 300) for processing and returns the document
     metadata with its status; call document_ocr for the text.
     """
@@ -129,12 +129,13 @@ def document_ocr(ctx: Context, document_id: str, format: str = "text") -> dict:
     `format`: "text" (plain text), "markdown", or "json" (pages, blocks, lines,
     confidence scores and bounding boxes). These hold the unchanged OCR output.
     `final_text` has human corrections applied; `corrected_pages` lists those pages.
-    Prefer `final_text` when `corrected_pages` is not empty.
+    Prefer `final_text` when `corrected_pages` is not empty. `engine` names what read the pages;
+    neither it nor a confidence score proves the text is right.
     """
     service, tenant = _ctx(ctx)
     res = _call(service.get_result, tenant, document_id)
     out = {"document_id": document_id, "filename": res["document"]["filename"],
-           "sha256": res["document"]["sha256"], "warnings": res["document"]["warnings"],
+           "sha256": res["document"]["sha256"], "warnings": res["document"]["warnings"], "engine": res["result"]["engine"],
            "corrected_pages": [c["page"] for c in res["corrections"]], "final_text": res["final_text"]}
     if format == "markdown":
         out["markdown"] = res["markdown"]

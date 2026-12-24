@@ -27,7 +27,7 @@ class OpenThaiEngine:
         spec = importlib.util.spec_from_file_location(
             "openthai_runtime", root / "runtime" / "__init__.py", submodule_search_locations=[str(root / "runtime")])
         if not spec or not (root / "rec.onnx").is_file():
-            raise RuntimeError(f"no OpenThai model in {root}; run scripts/fetch_openthai.py")
+            raise RuntimeError(f"no OpenThai model in {root}; in Docker, build with WITH_OPENTHAI=1 (docs/install.md), otherwise run scripts/fetch_openthai.py")
         sys.modules["openthai_runtime"] = module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self._ocr = importlib.import_module("openthai_runtime.line_engine").LineOCR(str(root), threads=threads)

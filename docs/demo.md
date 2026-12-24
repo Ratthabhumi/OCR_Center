@@ -5,6 +5,10 @@ worker and Tesseract pipeline as a normal install. It runs at
 <https://ocr-center-demo.onrender.com>. It is meant for synthetic samples and
 throwaway files, not for real documents.
 
+**The demo reads with Tesseract, not with OpenThai**, the engine recommended for a local install. Photos of
+slides come out clearly worse here. OpenThai peaked at about 815 MB in [my benchmark](benchmark.md) and the free
+plan has 512 MB, so I have not tried it there.
+
 ## What changes
 
 | Area | Demo behaviour |

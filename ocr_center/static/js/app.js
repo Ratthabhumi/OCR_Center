@@ -1,6 +1,6 @@
 // Shell: navigation, routes, sign-in with an API key, and drop-anywhere upload.
 import { $, h, L, lang, setLang, getKey, setKey, getJson, loadServer, server, fmtNum } from "./core.js";
-import { icon, button, link, openDialog, confirmDialog, errorState, loading, notify } from "./ui.js";
+import { icon, button, link, openDialog, confirmDialog, engineName, errorState, loading, notify } from "./ui.js";
 import { overview } from "./views/overview.js";
 import { uploadView, addFiles } from "./views/upload.js";
 import { documents } from "./views/documents.js";
@@ -85,11 +85,11 @@ function shell() {
         nav("accuracy", "#/accuracy", "gauge", L("Accuracy", "ความแม่นยำ")),
         nav("developers", "#/developers", "code", L("API and MCP", "API และ MCP"))),
       h("div", { class: "rail-foot" }, h("div", { class: "rail-tools" }, tools()),
-        h("p", {}, `${info.engine.name} ${info.engine.version}`))),
+        h("p", {}, `${engineName(info.engine.name)} ${info.engine.version}`))),
     h("div", { class: "page" },
       demo && h("div", { class: "banner" }, h("strong", {}, L("Public demo.", "เดโมสาธารณะ")), " ",
-        L(`Files and results are deleted after ${demo.ttl_min} minutes. Do not upload private documents. Limit ${info.max_upload_mb} MB and ${demo.max_pages} pages.`,
-          `ไฟล์และผลลัพธ์ถูกลบใน ${demo.ttl_min} นาที อย่าอัปโหลดเอกสารส่วนตัว จำกัด ${info.max_upload_mb} MB และ ${demo.max_pages} หน้า`), " ",
+        L(`Files and results are deleted after ${demo.ttl_min} minutes. Do not upload private documents. Limit ${info.max_upload_mb} MB and ${demo.max_pages} pages. Text is read by ${engineName(info.engine.name)}.`,
+          `ไฟล์และผลลัพธ์ถูกลบใน ${demo.ttl_min} นาที อย่าอัปโหลดเอกสารส่วนตัว จำกัด ${info.max_upload_mb} MB และ ${demo.max_pages} หน้า อ่านข้อความด้วย ${engineName(info.engine.name)}`), " ",
         h("a", { href: "https://github.com/Ratthabhumi/OCR_Center", target: "_blank", rel: "noopener" }, L("Source code", "ซอร์สโค้ด"))),
       h("main", { id: "main", tabindex: "-1" })),
     h("div", { id: "notice", role: "status", "aria-live": "polite" }),
