@@ -49,8 +49,8 @@ class Settings(BaseSettings):
     # only appends to). Empty = use the socket address.
     client_ip_header: str = ""
 
-    # "tesseract", or "openthai" (optional, see docs/install.md): better on photos and slides,
-    # with Tesseract as the per-page fallback.
+    # "tesseract" needs no model, so it is the default here and in the public demo. "openthai" is the
+    # engine for a local pilot (.env.pilot.example), with Tesseract as the per-page fallback.
     engine: Literal["tesseract", "openthai"] = "tesseract"
     openthai_dir: str = "/opt/openthai"
 

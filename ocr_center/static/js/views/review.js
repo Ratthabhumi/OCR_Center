@@ -1,6 +1,6 @@
 // Review: the original on the left, its text on the right, one page at a time.
 import { h, L, api, getJson, sendJson, fmtNum, looseRegExp } from "../core.js";
-import { button, confirmDialog, icon, link, notify, pageWarning } from "../ui.js";
+import { button, confirmDialog, engineName, icon, link, notify, pageWarning } from "../ui.js";
 import { createViewer, isLow, lineCrop } from "../viewer.js";
 import { toRows, fromRows } from "../lines.js";
 import { LABELS } from "./document.js";
@@ -75,6 +75,7 @@ export function reviewPane({ doc, result, source, query, startPage, base, onsave
   function draw(content) {
     const p = ocrPage(page), lines = ocrLines(page), low = lines.filter(isLow).length;
     if (!content.trim()) mode = "whole";
+    const reader = engineName(p.engine || result.result.engine.name);
     const notes = [
       ...p.warnings.map(w => h("p", { class: "alert" }, icon("flag"), h("span", {}, L("The engine reported: ", "ตัวอ่านแจ้งว่า: "), pageWarning(w)))),
       p.source !== "ocr" && h("p", { class: "muted small" }, L("This text comes from the PDF itself, not from OCR. It has no scores and no line positions.", "ข้อความนี้ฝังมากับ PDF ไม่ได้มาจาก OCR จึงไม่มีคะแนนและตำแหน่งบรรทัด")),
@@ -85,7 +86,7 @@ export function reviewPane({ doc, result, source, query, startPage, base, onsave
         button(mode === "lines" ? L("Edit as one text", "แก้เป็นข้อความเดียว") : L("Edit line by line", "แก้ทีละบรรทัด"), () => { const t = nowText(); mode = mode === "lines" ? "whole" : "lines"; draw(t); }, { kind: "quiet", disabled: mode === "whole" && !content.trim() })),
       notes,
       p.source === "ocr" && lines.length > 0 && mode === "lines" && h("div", { class: "row spread score-note" },
-        h("p", { class: "small" }, low ? L(`${fmtNum(low)} of ${fmtNum(lines.length)} lines score under 60. `, `${fmtNum(low)} จาก ${fmtNum(lines.length)} บรรทัดได้คะแนนต่ำกว่า 60 `) : L("No line scores under 60. ", "ไม่มีบรรทัดที่ได้คะแนนต่ำกว่า 60 "),
+        h("p", { class: "small" }, L(`Read by ${reader}. `, `อ่านโดย ${reader} `), low ? L(`${fmtNum(low)} of ${fmtNum(lines.length)} lines score under 60. `, `${fmtNum(low)} จาก ${fmtNum(lines.length)} บรรทัดได้คะแนนต่ำกว่า 60 `) : L("No line scores under 60. ", "ไม่มีบรรทัดที่ได้คะแนนต่ำกว่า 60 "),
           h("span", { class: "muted" }, L("The score is how sure the engine is. A high score can still be a wrong number.", "คะแนนคือความมั่นใจของตัวอ่าน คะแนนสูงก็ยังมีตัวเลขผิดได้"))),
         low > 0 && button(L("Next low score", "คะแนนต่ำถัดไป"), nextLow, { icon: "down", title: "Alt + ↓" })));
 

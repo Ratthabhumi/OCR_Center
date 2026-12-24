@@ -1,6 +1,6 @@
 # OCR_Center interface system
 
-Read this before changing anything the user sees. It describes the interface as it is on `main` at `bc386ef`, version 0.2.0 (December 2026).
+Read this before changing anything the user sees. It describes the interface for version 0.2.0 and the changes after it (December 2026).
 
 - **Source of truth for values:** [`ocr_center/static/app.css`](../ocr_center/static/app.css). If this file and the CSS disagree, the CSS is right and this file needs a fix.
 - **Proposed** marks something that does not exist in the code yet. Everything else was read from the code.
@@ -164,6 +164,7 @@ One primary button per view region. Destructive actions always ask first through
 
 - **Progress:** OCR has no percentage. Show Waiting, Reading or the result. Only file upload has a real progress value.
 - **Confidence:** the engine score is 0 to 100 per line. Under 60 is low, the same threshold as the server. Always call it a score of how sure the engine is, never accuracy. Lines typed by a person and text taken from a PDF's own layer have no score; show none.
+- **Engine:** name what read the page, from the page itself (`readBy()` and `engineName()` in `ui.js`), never the engine that is selected. Text from a PDF's own layer names no engine. A page that went to the fallback keeps its warning. Where a language can be chosen, `languageHint()` says when the engine ignores it. The selected engine appears only where the text is about the server: rail, accuracy screen, demo banner.
 - **Positions:** draw a box only when the server sent one and the page shape matches. A line without a position gets no box. Never estimate one.
 - **Correction:** OCR text and corrected text are different things. Show what OCR read beside a changed line, with a way back.
 - **Reading again:** corrections stay in use and the replaced OCR text is kept under Details, "Earlier readings". If reading again fails, the earlier result is shown with an alert that says so.

@@ -8,7 +8,7 @@ Settings are environment variables, or lines in a `.env` file.
 | `OCR_DATA_DIR` | `./data` | Where files are stored |
 | `OCR_API_KEYS` | empty | `key:tenant` pairs, separated by commas. Empty means no authentication |
 | `OCR_ALLOWED_HOSTS` | empty | Extra host names allowed to call `/mcp`, and the whole service when there are no API keys |
-| `OCR_ENGINE` | `tesseract` | `tesseract` or `openthai`, see [install.md](install.md) |
+| `OCR_ENGINE` | `tesseract` | `tesseract`, or `openthai` with Tesseract as the fallback for each page. The app does not start if the OpenThai model is missing |
 | `OCR_OPENTHAI_DIR` | `/opt/openthai` | Folder with the OpenThai model |
 | `OCR_WORKERS` | `1` | OCR worker threads |
 | `OCR_MAX_UPLOAD_MB` | `50` | Upload size limit |
@@ -22,7 +22,18 @@ Settings are environment variables, or lines in a `.env` file.
 | `PORT` | `8000` | Listening port when `--port` is not given |
 | `OCR_TESSDATA_DIR` | unset | Folder with other Tesseract models |
 
-Two things to know:
+## Which engine runs where
+
+| Setup | Engine | Why |
+|---|---|---|
+| Local pilot: [`.env.pilot.example`](../.env.pilot.example) | OpenThai, then Tesseract for a page it cannot read | Fewer errors on photos and screenshots in a [provisional benchmark](benchmark.md) |
+| No settings: released image or source | Tesseract | Works without a model download |
+| Public demo | Tesseract | OpenThai has not been tested on the free plan |
+
+`GET /health` shows the selected engine, and `fallback_engine` when there is one. What read a document is
+in its result, page by page. Typhoon OCR was only benchmarked and cannot be selected.
+
+## Two things to know
 
 - `docker-compose.yml` passes only the settings listed in the first two parts of
   [`.env.example`](../.env.example). To change another one in Docker, add it to that file.

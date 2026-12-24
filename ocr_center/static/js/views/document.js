@@ -1,6 +1,6 @@
 // One document: review against the original, details and evidence, raw JSON.
 import { h, L, api, getJson, saveBlob, server, fmtNum, fmtSize, fmtTime, seconds } from "../core.js";
-import { button, link, codeBlock, confirmDialog, copyText, errorState, icon, languageName, LANGUAGES, loading, notify, openDialog, select, stateOf, stateTag, warningText } from "../ui.js";
+import { button, link, codeBlock, confirmDialog, copyText, engineName, errorState, icon, languageHint, languageName, LANGUAGES, loading, notify, openDialog, readBy, select, stateOf, stateTag, warningText } from "../ui.js";
 import { pageSource } from "../viewer.js";
 import { reviewPane } from "./review.js";
 
@@ -85,7 +85,7 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
     const unsaved = view.dirty() ? L(" Your unsaved changes on this page will be lost.", " สิ่งที่แก้และยังไม่บันทึกในหน้านี้จะหายไป") : "";
     const yes = await confirmDialog(L("Read this document again?", "อ่านเอกสารนี้ใหม่หรือไม่"),
       (doc.status === "completed" ? L("Saved corrections stay in use. The current OCR text is kept under Details.", "ข้อความที่แก้และบันทึกไว้ยังใช้อยู่ ข้อความ OCR ปัจจุบันจะเก็บไว้ในหน้ารายละเอียด") : L("OCR runs again on the stored original.", "ระบบจะอ่านไฟล์ต้นฉบับที่เก็บไว้อีกครั้ง")) + unsaved,
-      L("Read again", "อ่านใหม่"), { extra: h("div", { class: "field" }, h("label", { for: "again-lang" }, L("Language in the document", "ภาษาในเอกสาร")), lang) });
+      L("Read again", "อ่านใหม่"), { extra: h("div", { class: "field" }, h("label", { for: "again-lang" }, L("Language in the document", "ภาษาในเอกสาร")), lang, languageHint()) });
     if (!yes) return;
     await api(`${base}/reprocess?language=${encodeURIComponent(lang.value)}`, { method: "POST" });
     refreshCounts();
@@ -117,7 +117,7 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
           [L("File name", "ชื่อไฟล์"), doc.filename], [L("Type", "ชนิด"), doc.mime_type], [L("Size", "ขนาด"), `${fmtSize(doc.size_bytes)} (${fmtNum(doc.size_bytes)} bytes)`],
           [L("Uploaded", "อัปโหลดเมื่อ"), fmtTime(doc.created_at)], ["SHA-256", copyable(doc.sha256)], [L("Document ID", "รหัสเอกสาร"), copyable(doc.id)]])),
         h("section", { class: "block" }, h("h2", {}, L("Reading", "การอ่าน")), facts([
-          [L("Engine", "ตัวอ่าน"), doc.engine ? `${doc.engine} ${doc.engine_version}` : "–"], [L("Language setting", "ภาษาที่ตั้งไว้"), languageName(doc.language)],
+          [L("Engine", "ตัวอ่าน"), result ? readBy(result.result) : "–"], [L("Language setting", "ภาษาที่ตั้งไว้"), languageName(doc.language)],
           [L("Pages", "จำนวนหน้า"), doc.page_count ?? "–"], [L("Finished", "อ่านเสร็จเมื่อ"), fmtTime(doc.completed_at)], [L("Time taken", "ใช้เวลา"), took == null ? "–" : L(`${took.toFixed(1)} seconds`, `${took.toFixed(1)} วินาที`)], [L("Attempts", "จำนวนครั้งที่ลอง"), doc.attempts]]))),
       result && h("section", { class: "block" }, h("h2", {}, L("Pages", "หน้า")), pagesTable()),
       h("section", { class: "block" }, h("h2", {}, L("Correction history", "ประวัติการแก้ไข")), h("p", { class: "muted small" }, L("The history records when and what. It does not record who, because an API key belongs to a team.", "ประวัติบอกว่าแก้เมื่อไรและแก้อะไร แต่ไม่บอกว่าใครแก้ เพราะคีย์ API เป็นของทีม")), history),
@@ -131,7 +131,7 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
     const th = text => h("th", { scope: "col" }, text);
     return h("div", { class: "table-scroll", tabindex: "0", role: "region", "aria-label": L("Pages", "หน้า") }, h("table", {}, h("thead", {}, h("tr", {}, th(L("Page", "หน้า")), th(L("Text came from", "ที่มาของข้อความ")), th(L("Language used", "ภาษาที่ใช้")), th(L("Image steps", "การปรับภาพ")), th(L("Mean engine score", "คะแนนเฉลี่ย")), th(L("Checked", "การตรวจ")))),
       h("tbody", {}, result.result.pages.map((p, i) => h("tr", {}, h("th", { scope: "row" }, h("a", { href: `#/doc/${id}?page=${p.page}` }, p.page)),
-        h("td", {}, p.source === "ocr" ? p.engine || doc.engine : L("PDF text layer", "ข้อความที่ฝังใน PDF")), h("td", { title: p.language_rationale }, p.source === "ocr" ? languageName(p.language) : "–"),
+        h("td", {}, p.source === "ocr" ? engineName(p.engine || result.result.engine.name) : L("PDF text layer", "ข้อความที่ฝังใน PDF")), h("td", { title: p.language_rationale }, p.source === "ocr" ? languageName(p.language) : "–"),
         h("td", {}, p.preprocessing.join(", ") || "–"), h("td", {}, p.mean_confidence ?? "–"), h("td", {}, LABELS[result.pages[i].label]()))))));
   }
 
@@ -150,7 +150,7 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
     return h("ol", { class: "history" }, old.toReversed().map(v => {
       const changed = v.result.pages.filter((p, i) => !same(p, i));
       return h("li", {},
-        h("p", {}, h("strong", {}, L(`Reading ${v.version}: `, `ครั้งที่ ${v.version}: `), `${v.engine.name} ${v.engine.version}, ${languageName(v.language)}`), h("time", { datetime: v.created_at }, fmtTime(v.created_at))),
+        h("p", {}, h("strong", {}, L(`Reading ${v.version}: `, `ครั้งที่ ${v.version}: `), `${readBy(v.result)}, ${languageName(v.language)}`), h("time", { datetime: v.created_at }, fmtTime(v.created_at))),
         !changed.length && h("p", { class: "muted small" }, L("Same text as now.", "ข้อความเหมือนปัจจุบัน")),
         changed.map(p => h("details", {}, h("summary", {}, L(`Page ${p.page}: compare the text`, `หน้า ${p.page}: เทียบข้อความ`)), h("div", { class: "compare" },
           h("div", {}, h("h3", {}, L("Earlier", "ครั้งก่อน")), h("div", { class: "doc-text" }, p.text || "–")),

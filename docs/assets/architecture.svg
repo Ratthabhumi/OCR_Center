@@ -38,7 +38,7 @@
     <rect x="440" y="372" width="230" height="96" rx="8" fill="#13223d" stroke="#3b82f6"/>
     <text x="555" y="396" text-anchor="middle" font-weight="600">OCR pipeline</text>
     <text x="555" y="416" text-anchor="middle" fill="#94a3b8" font-size="12">PDF text layer check</text>
-    <text x="555" y="432" text-anchor="middle" fill="#94a3b8" font-size="12">Tesseract 5 tha+eng</text>
+    <text x="555" y="432" text-anchor="middle" fill="#94a3b8" font-size="12">OpenThai or Tesseract 5</text>
     <text x="555" y="448" text-anchor="middle" fill="#94a3b8" font-size="12">pikepdf (searchable PDF)</text>
   </g>
 

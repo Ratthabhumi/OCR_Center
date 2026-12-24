@@ -10,14 +10,14 @@
   <a href="https://github.com/Ratthabhumi/OCR_Center/actions/workflows/ci.yml"><img src="https://github.com/Ratthabhumi/OCR_Center/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/status-MVP%20%C2%B7%20pre--release-f59e0b" alt="Status: MVP, pre-release">
   <img src="https://img.shields.io/badge/python-3.11%2B-3776ab" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/OCR-Tesseract%205%20tha%2Beng-22d3ee" alt="OCR: Tesseract 5">
+  <img src="https://img.shields.io/badge/OCR-OpenThai%20%2B%20Tesseract%205-22d3ee" alt="OCR: OpenThai and Tesseract 5">
   <img src="https://img.shields.io/badge/database-PostgreSQL%2016-336791" alt="PostgreSQL 16">
   <img src="https://img.shields.io/badge/license-evaluation%20only-64748b" alt="License: evaluation only">
 </p>
 
 OCR_Center reads the text in screenshots, photographed slides, chat and social media
-images, charts, infographics, and scanned or digital PDFs. People can check that text
-against the original and correct it. It has a web UI, a REST API and MCP tools.
+images, charts, infographics, and scanned or digital PDFs. It returns the text only: it does not
+interpret charts or rebuild tables. People can check that text against the original and correct it. It has a web UI, a REST API and MCP tools.
 
 **[Try the live demo](https://ocr-center-demo.onrender.com)** ·
 **[Download the latest release](https://github.com/Ratthabhumi/OCR_Center/releases)** ·
@@ -25,7 +25,7 @@ against the original and correct it. It has a web UI, a REST API and MCP tools.
 
 It works, and I run it with Docker Compose on my own machine. A normal install is for
 private use and is not ready to be exposed to the internet. The live demo runs a separate,
-limited [demo mode](docs/demo.md) on free hosting. It sleeps when nobody uses it, so the first
+limited [demo mode](docs/demo.md) on free hosting, and reads with Tesseract. It sleeps when nobody uses it, so the first
 load can take about a minute. Please do not upload private documents to it. See
 [Known limitations and security](#known-limitations-and-security).
 
@@ -89,12 +89,13 @@ through the other.
 3. If a PDF page has a usable text layer, I use that text and skip OCR. Thai text
    layers are sometimes corrupted, so I check each page. A bad page goes to OCR with
    a warning.
-4. Other pages go to Tesseract. Small ones are upscaled first, and noisy ones are
-   denoised.
-5. In `auto` mode, OCR runs as `tha+eng` first. If at least 5% of the Thai and Latin
+4. Other pages go to the selected engine. OpenThai gets the page as it is, and a page it
+   cannot read goes to Tesseract with a warning. For Tesseract, small pages are upscaled
+   first and noisy ones are denoised. Every page records which engine read it.
+5. With Tesseract in `auto` mode, OCR runs as `tha+eng` first. If at least 5% of the Thai and Latin
    letters are Thai, I keep that result. If not, the page is also read as `eng`. The
    English result wins unless its mean confidence is more than 2 points lower.
-6. A page with no text, or mean confidence below 50, gets one retry at 2x size.
+6. A Tesseract page with no text, or mean confidence below 50, gets one retry at 2x size.
    This applies only to images narrower than 3000 pixels. The retry uses the
    language from step 5. It replaces the first result if it finds more lines or
    scores more than 5 points higher.
@@ -119,8 +120,8 @@ images, so I read this as a result for my setup and not a verdict on PaddleOCR.
 
 I kept the OCR engine behind a small adapter
 ([`engines/__init__.py`](ocr_center/engines/__init__.py)) so I can replace it
-without changing the API. OpenThai OCR Text is available as an optional second engine
-([how to turn it on](docs/install.md)); it did better on my real images, see below.
+without changing the API. OpenThai OCR Text did better on my real images, see below, so
+it is the engine I recommend for a local install, with Tesseract as the fallback.
 
 ### Everything else
 
@@ -138,7 +139,7 @@ without changing the API. OpenThai OCR Text is available as an optional second e
 I compared engines on two private sets of real images, 30 pages each. The numbers are
 the share of characters read wrong, on a PC without a GPU.
 
-| Dataset | Tesseract 5 (default) | OpenThai OCR Text (optional) |
+| Dataset | Tesseract 5 | OpenThai OCR Text |
 |---|---|---|
 | RawData: phone screenshots | 15.4% | 9.9% |
 | Quant101: photographed slides | 47.4% | 3.3% |
@@ -147,20 +148,30 @@ the share of characters read wrong, on a PC without a GPU.
 person**, so these numbers are provisional. Neither set has invoices, forms or paper scans.
 [docs/benchmark.md](docs/benchmark.md) has the method, Typhoon OCR results and limits.
 
+Which engine runs where:
+
+| Setup | Engine |
+|---|---|
+| Local pilot, from a clone with [`.env.pilot.example`](.env.pilot.example) | OpenThai, with Tesseract as the fallback for each page |
+| Released image without settings, or running from source | Tesseract. The released image does not contain the OpenThai model |
+| Live demo | Tesseract. OpenThai has not been tested within the free plan's CPU and memory |
+
 ## Local installation
 
-With Docker, download `docker-compose.yml` from the
-[releases page](https://github.com/Ratthabhumi/OCR_Center/releases) into an empty folder and run
-`docker compose up -d`. [docs/install.md](docs/install.md) covers settings, upgrades and
-removal, and the [operator guide](docs/operations.md) backups and troubleshooting.
-
-From source, also with Docker:
+**Recommended, with OpenThai.** You need Docker and Git:
 
 ```bash
-git clone https://github.com/Ratthabhumi/OCR_Center.git
-cd OCR_Center
+git clone https://github.com/Ratthabhumi/OCR_Center.git && cd OCR_Center
+cp .env.pilot.example .env      # then set the password and keys in it
 docker compose up -d --build
 ```
+
+The [operator guide](docs/operations.md) covers the settings, backups and troubleshooting.
+
+**Quick look, with Tesseract only.** With Docker, download `docker-compose.yml` from the
+[releases page](https://github.com/Ratthabhumi/OCR_Center/releases) into an empty folder and run
+`docker compose up -d`. [docs/install.md](docs/install.md) covers settings, upgrades and
+removal.
 
 Open <http://localhost:8000>. Documents are kept in Docker volumes, so they survive
 `docker compose down` and `up`.
@@ -232,7 +243,7 @@ It also runs over stdio. [docs/mcp.md](docs/mcp.md) has the setup for both.
 ## Testing
 
 ```bash
-pytest -q                      # 72 tests, using real PostgreSQL and Tesseract
+pytest -q                      # 74 tests, using real PostgreSQL and Tesseract
 python scripts/verify_e2e.py   # 24 checks against a running service
 python scripts/check_ui.py http://localhost:8000   # the web UI in a real browser (pip install -e '.[ui]')
 ```
@@ -252,7 +263,7 @@ the software works. They do not show how accurate it is on real documents.
 
 - Accuracy on real images is measured on 30 screenshots and 30 slide photos, with reference
   text no person has checked. I have no figures for paper scans, invoices or forms.
-- Tesseract struggles with small text, busy or dark screenshots, angled photos,
+- OpenThai reads a table row by row, so wrapped cells get mixed. Tesseract struggles with small text, busy or dark screenshots, angled photos,
   formulas and charts.
 - It does not pick out fields such as invoice number, vendor, date or total. The JSON
   describes where text is on the page, not what it means.

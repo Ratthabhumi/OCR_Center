@@ -284,7 +284,7 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
                     ocr = engine.recognize(img, language)
                 except Exception:
                     log.exception("%s failed on page %s", engine.name, page_no)
-                if ocr is None or not ocr.lines:
+                if ocr is None or not any(ln.text.strip() for ln in ocr.lines):
                     page_warnings.append(f"{engine.name} {'failed' if ocr is None else 'found no text'}; used {engine.fallback.name}")
                     ocr, page_engine = None, engine.fallback
             if ocr is None:
@@ -306,7 +306,9 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
             page_warnings.append(f"low OCR confidence ({conf})")
         warnings += [f"page {page_no}: {w}" for w in page_warnings]
         pages.append(_page_dict(page_no, source, steps, ocr, page_warnings, used_lang, why_lang))
+        # What really read this page: the fallback when it had to step in, nothing for a text layer.
         pages[-1]["engine"] = page_engine.name if source == "ocr" else None
+        pages[-1]["engine_version"] = page_engine.version() if source == "ocr" else None
         log.info("page %s done (%s, conf=%s)", page_no, source, conf)
 
     text = "\n\n".join(p["text"] for p in pages).strip()
