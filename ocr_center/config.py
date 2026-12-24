@@ -49,10 +49,11 @@ class Settings(BaseSettings):
     # only appends to). Empty = use the socket address.
     client_ip_header: str = ""
 
-    # "tesseract" needs no model, so it is the default here and in the public demo. "openthai" is the
-    # engine for a local pilot (.env.pilot.example), with Tesseract as the per-page fallback.
+    # "tesseract" needs no model, so it is the default. "openthai" is the engine for
+    # a local pilot (.env.pilot.example) and the public demo (render.yaml), with Tesseract as the per-page fallback.
     engine: Literal["tesseract", "openthai"] = "tesseract"
     openthai_dir: str = "/opt/openthai"
+    openthai_low_memory: bool = False  # for a host with 512 MB, such as the public demo
 
     # Tesseract tessdata dir override (None = system default)
     tessdata_dir: str | None = None
