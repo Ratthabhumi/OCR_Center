@@ -1,5 +1,5 @@
 // Upload. The queue lives outside the view, so it keeps going while you look at another page.
-import { h, L, api, getJson, parseError, authHeaders, server, sha256, fmtSize, fmtAgo } from "../core.js";
+import { h, L, api, getJson, parseError, authHeaders, server, serverText, sha256, fmtSize, fmtAgo } from "../core.js";
 import { button, languageHint, link, select, stateTag, stateOf, LANGUAGES, icon } from "../ui.js";
 
 const items = []; // {file, name, phase, progress, error, doc, same}
@@ -87,7 +87,7 @@ function itemRow(i) {
     sending: () => (i.bar = h("progress", { max: 1, value: i.progress, "aria-label": L(`Uploading ${i.name}`, `กำลังอัปโหลด ${i.name}`) })),
     error: () => h("span", { class: "field-error" }, i.error),
     duplicate: () => L(`The same file is already stored as ${i.same.filename}, uploaded ${fmtAgo(i.same.created_at)}.`, `มีไฟล์เดียวกันนี้แล้วในชื่อ ${i.same.filename} อัปโหลด${fmtAgo(i.same.created_at)}`),
-    stored: () => (i.doc.error ? h("span", { class: "field-error" }, i.doc.error) : stateTag(stateOf(i.doc))),
+    stored: () => (i.doc.error ? h("span", { class: "field-error" }, serverText(i.doc.error)) : stateTag(stateOf(i.doc))),
   }[i.phase]();
   const actions = {
     duplicate: () => [link(L("Open it", "เปิดดู"), "#/doc/" + i.same.id, { kind: "primary" }), button(L("Upload again", "อัปโหลดซ้ำ"), () => { i.force = true; i.phase = "queued"; redraw(); run(); })],
