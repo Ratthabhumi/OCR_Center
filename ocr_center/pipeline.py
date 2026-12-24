@@ -206,6 +206,9 @@ def _iter_image_pages(path: Path, max_pages: int, max_pixels: int | None) -> Ite
         im.load()
     except (OSError, Image.DecompressionBombError) as e:
         raise ProcessingError(f"cannot open image: {e}") from e
+    if getattr(im, "n_frames", 1) == 1:  # no copy: a second 16-megapixel bitmap is 48 MB
+        yield 1, None, "", im
+        return
     for i, frame in enumerate(ImageSequence.Iterator(im)):
         if i >= max_pages:
             raise ProcessingError(f"image has more than {max_pages} frames")
@@ -278,7 +281,8 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
                 page_warnings.append(f"{note}; used OCR instead")
             source, ocr, page_engine = "ocr", None, engine
             if getattr(engine, "reads_original", False):
-                img, steps = ImageOps.exif_transpose(img), []
+                ImageOps.exif_transpose(img, in_place=True)
+                steps = []
                 used_lang, why_lang = "tha+eng", "the engine reads both languages"
                 try:
                     ocr = engine.recognize(img, language)

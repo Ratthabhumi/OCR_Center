@@ -211,11 +211,15 @@ def test_the_document_names_the_engines_that_read_it(client, monkeypatch):
 
 
 @pytest.mark.skipif(not os.environ.get("OCR_OPENTHAI_DIR"), reason="the optional OpenThai model is not installed")
-def test_openthai_reads_the_thai_sample(make_client):
-    c = make_client(engine="openthai", openthai_dir=os.environ["OCR_OPENTHAI_DIR"])
+@pytest.mark.parametrize("low_memory", [False, True])
+def test_openthai_reads_the_thai_sample(make_client, monkeypatch, low_memory):
+    monkeypatch.setattr("ocr_center.engines.openthai.LOW_MEMORY_PIXELS", 1_500_000)  # the sample is larger, so it is shrunk
+    c = make_client(engine="openthai", openthai_low_memory=low_memory, openthai_dir=os.environ["OCR_OPENTHAI_DIR"])
     d = wait_done(c, upload(c, "invoice_scan.jpg")["id"])
     assert d["status"] == "completed" and d["engine"] == "openthai"
     page = c.get(f"/api/documents/{d['id']}/result").json()["result"]["pages"][0]
     assert "ใบแจ้งหนี้" in page["text"] and "55,640.00" in page["text"] and page["engine"] == "openthai"
+    assert (page["width"], page["height"]) == (2498, 912)  # boxes are in pixels of the original
+    assert max(ln["bbox"][2] for b in page["blocks"] for ln in b["lines"]) > 1000  # about 1115; 900 without scaling back
     assert all(0 <= x0 < x1 <= page["width"] and 0 <= y0 < y1 <= page["height"]
                for b in page["blocks"] for ln in b["lines"] for x0, y0, x1, y1 in [ln["bbox"]])

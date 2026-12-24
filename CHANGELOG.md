@@ -11,8 +11,11 @@ Release notes are in [docs/releases](docs/releases).
 - The review screen says what read the page, the accuracy screen what this server reads with, and the demo banner
   names its engine.
 
+- `OCR_OPENTHAI_LOW_MEMORY`: OpenThai within 512 MB.
+
 ### Changed
-- OpenThai is the recommended engine for a local pilot. The app without settings and the demo still use Tesseract.
+- OpenThai is the recommended engine for a local pilot, and the public demo uses it in low-memory mode. The app
+  without settings still uses Tesseract.
 
 ### Fixed
 - `engine` of a document names what read its pages. It named the selected engine, also for a PDF read from its

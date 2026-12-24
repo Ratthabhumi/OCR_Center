@@ -1,13 +1,13 @@
 # Public demo mode
 
 `OCR_DEMO_MODE=true` turns the app into an anonymous demo. It uses the same web UI, API,
-worker and Tesseract pipeline as a normal install. It runs at
+worker and OCR pipeline as a normal install. It runs at
 <https://ocr-center-demo.onrender.com>. It is meant for synthetic samples and
 throwaway files, not for real documents.
 
-**The demo reads with Tesseract, not with OpenThai**, the engine recommended for a local install. Photos of
-slides come out clearly worse here. OpenThai peaked at about 815 MB in [my benchmark](benchmark.md) and the free
-plan has 512 MB, so I have not tried it there.
+**The demo on Render reads with OpenThai, and Tesseract takes a page it cannot read**, like the local pilot.
+[`render.yaml`](../render.yaml) turns on a low-memory mode, because the normal one does not fit in 512 MB.
+On my 60 [benchmark](benchmark.md) pages the low-memory mode made no more errors than the normal one.
 
 ## What changes
 
@@ -42,10 +42,12 @@ public app should not share a database with private documents.
 
 - Render stops the app after 15 minutes without traffic. The next visit takes about a
   minute to load.
-- With the CPU and memory limited to Render's free size (0.1 CPU, 512 MB), a sample page
-  took about 10 seconds on my test setup and a 16-megapixel photo 52 seconds. Memory peaked
-  at 294 MB. In one run on Render itself, the image samples took 5 and 7 seconds and the
-  2-page PDF 14 seconds.
+- With the CPU and memory limited to Render's free size (0.1 CPU, 512 MB) on my PC, OpenThai took 11 to
+  17 seconds for a sample image, 25 for the 2-page PDF and 63 to 79 for a photo of a slide (Tesseract: 55 to
+  71 for the same photos). A 16-megapixel page full of text took 150 seconds. Memory peaked at 303 MB for the
+  photos and 362 MB for a 16-megapixel image. OpenThai has not been timed on Render itself.
+- The three memory settings in `render.yaml` belong together. Without the two `MALLOC_` ones, one photo of a
+  slide was enough for the container to be killed.
 - Neon allows 100 compute hours a month. Constant traffic, including an uptime monitor,
   can use them up, and the demo then stops until the next month.
 
