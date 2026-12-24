@@ -25,7 +25,7 @@ interpret charts or rebuild tables. People can check that text against the origi
 
 It works, and I run it with Docker Compose on my own machine. A normal install is for
 private use and is not ready to be exposed to the internet. The live demo runs a separate,
-limited [demo mode](docs/demo.md) on free hosting, and reads with Tesseract. It sleeps when nobody uses it, so the first
+limited [demo mode](docs/demo.md) on free hosting. It sleeps when nobody uses it, so the first
 load can take about a minute. Please do not upload private documents to it. See
 [Known limitations and security](#known-limitations-and-security).
 
@@ -154,7 +154,7 @@ Which engine runs where:
 |---|---|
 | Local pilot, from a clone with [`.env.pilot.example`](.env.pilot.example) | OpenThai, with Tesseract as the fallback for each page |
 | Released image without settings, or running from source | Tesseract. The released image does not contain the OpenThai model |
-| Live demo | Tesseract. OpenThai has not been tested within the free plan's CPU and memory |
+| Live demo | OpenThai in low-memory mode, with Tesseract as the fallback |
 
 ## Local installation
 

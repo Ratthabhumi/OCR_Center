@@ -10,6 +10,18 @@ services:
     envVars:
       - key: OCR_DEMO_MODE
         value: "true"
+      # Render passes these to the image build too, so this also puts the OpenThai model in the image.
+      - key: WITH_OPENTHAI
+        value: "1"
+      - key: OCR_ENGINE
+        value: openthai
+      # Without these three, one photo is enough to run out of 512 MB (docs/demo.md).
+      - key: OCR_OPENTHAI_LOW_MEMORY
+        value: "true"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: MALLOC_TRIM_THRESHOLD_
+        value: "100000"
       # Render's edge (Cloudflare) overwrites this header. X-Forwarded-For can be forged.
       - key: OCR_CLIENT_IP_HEADER
         value: cf-connecting-ip

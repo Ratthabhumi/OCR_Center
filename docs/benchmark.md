@@ -30,7 +30,7 @@ Error is line CER: wrong characters divided by reference characters. The two dat
 
 OpenThai was better on 23 of 30 pages in A (worse on 6) and on 28 of 30 in B (worse on 2). Resampling the pages gives a 95% interval for the gap of 1.8 to 9.0 points in A and 34 to 55 points in B. Tesseract had 5 pages in A and 20 in B with more than 30% error; OpenThai had none.
 
-Run through the product's own pipeline, the OpenThai adapter gave the same 9.9% and 3.3%.
+Run through the product's own pipeline, the OpenThai adapter gave the same 9.9% and 3.3%. In low-memory mode (ONNX Runtime instead of OpenVINO) it gave 9.6% and 3.0%.
 
 ## Typhoon, on 16 pages
 
@@ -57,7 +57,7 @@ At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen bef
 ## Recommendation
 
 1. **Use OpenThai for the pilot**, with Tesseract as the automatic fallback for a page it cannot read. Turn it on with `OCR_ENGINE=openthai` ([install.md](install.md)).
-2. **On 23 December 2026 the owner chose OpenThai for the local pilot** ([`.env.pilot.example`](../.env.pilot.example)), knowing that these numbers are provisional. The app without settings and the public demo stay on Tesseract, which needs no model and little memory.
+2. **On 23 December 2026 the owner chose OpenThai for the local pilot** ([`.env.pilot.example`](../.env.pilot.example)), knowing that these numbers are provisional. The app without settings stays on Tesseract, which needs no model and little memory. The public demo uses OpenThai in a low-memory mode.
 3. Typhoon is benchmark-only and cannot be selected in the app. Reconsider it if a GPU becomes available, or for pages where table structure matters.
 
 | | Licence |

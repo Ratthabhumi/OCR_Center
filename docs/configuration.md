@@ -10,6 +10,7 @@ Settings are environment variables, or lines in a `.env` file.
 | `OCR_ALLOWED_HOSTS` | empty | Extra host names allowed to call `/mcp`, and the whole service when there are no API keys |
 | `OCR_ENGINE` | `tesseract` | `tesseract`, or `openthai` with Tesseract as the fallback for each page. The app does not start if the OpenThai model is missing |
 | `OCR_OPENTHAI_DIR` | `/opt/openthai` | Folder with the OpenThai model |
+| `OCR_OPENTHAI_LOW_MEMORY` | `false` | For a host with 512 MB: runs OpenThai on ONNX Runtime with one thread and shrinks pages above 6 megapixels. On Linux also set `MALLOC_ARENA_MAX=2` and `MALLOC_TRIM_THRESHOLD_=100000`, or freed memory is not returned |
 | `OCR_WORKERS` | `1` | OCR worker threads |
 | `OCR_MAX_UPLOAD_MB` | `50` | Upload size limit |
 | `OCR_MAX_PAGES` | `300` | Page limit per document |
@@ -28,7 +29,7 @@ Settings are environment variables, or lines in a `.env` file.
 |---|---|---|
 | Local pilot: [`.env.pilot.example`](../.env.pilot.example) | OpenThai, then Tesseract for a page it cannot read | Fewer errors on photos and screenshots in a [provisional benchmark](benchmark.md) |
 | No settings: released image or source | Tesseract | Works without a model download |
-| Public demo | Tesseract | OpenThai has not been tested on the free plan |
+| Public demo: [`render.yaml`](../render.yaml) | OpenThai in low-memory mode, then Tesseract | Fits the free plan, see [demo.md](demo.md) |
 
 `GET /health` shows the selected engine, and `fallback_engine` when there is one. What read a document is
 in its result, page by page. Typhoon OCR was only benchmarked and cannot be selected.
