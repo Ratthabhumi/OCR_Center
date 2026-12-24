@@ -412,10 +412,11 @@ class DocumentService:
             self._fail(job, f"could not store the result: {type(e).__name__}", retry=job["attempts"] < self.settings.max_attempts)
 
     def _store_result(self, job: dict, res: ProcessResult) -> None:
+        engine = _engines_used(res.pages)
         result = {
             "document_id": str(job["id"]),
             "source": {"filename": job["filename"], "sha256": job["sha256"].strip(), "mime_type": job["mime_type"]},
-            "engine": {"name": self.engine.name, "version": self.engine.version()},
+            "engine": engine,
             "language": job["language"],
             "page_count": res.page_count,
             "warnings": res.warnings,
@@ -435,7 +436,7 @@ class DocumentService:
             conn.execute(
                 """UPDATE documents SET status = 'completed', completed_at = now(), engine = %s, engine_version = %s,
                        page_count = %s, error = NULL, warnings = %s, quality = %s WHERE id = %s""",
-                (self.engine.name, self.engine.version(), res.page_count, Jsonb(res.warnings), quality, job["id"]),
+                (engine["name"], engine["version"], res.page_count, Jsonb(res.warnings), quality, job["id"]),
             )
 
     def _fail(self, job: dict, message: str, retry: bool) -> None:
@@ -455,6 +456,15 @@ class DocumentService:
                     ("uploaded" if retry else "failed", message, retry, job["id"]))
         if retry:
             self.work_available.set()
+
+
+def _engines_used(pages: list[dict]) -> dict:
+    """The engines that read the pages, not the one that is selected: a page can go to the fallback,
+    and a PDF page with its own text needs no engine."""
+    used = list(dict.fromkeys((p["engine"], p["engine_version"]) for p in pages if p["source"] == "ocr"))
+    if not used:
+        return {"name": "pdf-text-layer", "version": None}
+    return {"name": " + ".join(n for n, _ in used), "version": " + ".join(v for _, v in used)}
 
 
 def _quality(search_text: str, warnings: list) -> str:

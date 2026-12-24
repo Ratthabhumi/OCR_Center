@@ -12,7 +12,7 @@
     <rect x="562" y="62" width="200" height="44" rx="10" fill="#13223d" stroke="#22d3ee"/>
     <text x="662" y="89">Valid PDF text layer → use it</text>
     <rect x="562" y="124" width="200" height="64" rx="10" fill="#13223d" stroke="#22d3ee"/>
-    <text x="662" y="146">Otherwise render 300 dpi</text><text x="662" y="163" fill="#94a3b8" font-size="12">denoise / upscale if needed</text><text x="662" y="179" fill="#94a3b8" font-size="12">Tesseract tha+eng</text>
+    <text x="662" y="146">Otherwise render 300 dpi</text><text x="662" y="163" fill="#94a3b8" font-size="12">denoise / upscale if needed</text><text x="662" y="179" fill="#94a3b8" font-size="12">OpenThai or Tesseract</text>
     <rect x="782" y="80" width="150" height="70" rx="10" fill="#13223d" stroke="#3b82f6"/>
     <text x="857" y="108" font-weight="600">Result</text><text x="857" y="128" fill="#94a3b8" font-size="12">text · Markdown · JSON</text><text x="857" y="143" fill="#94a3b8" font-size="12">completed / failed</text>
   </g>

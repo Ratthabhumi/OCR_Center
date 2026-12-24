@@ -2,7 +2,8 @@
 
 OCR_Center exposes the same document service to AI assistants through the
 [Model Context Protocol](https://modelcontextprotocol.io). Tools enforce the
-same API-key → tenant rules as the REST API.
+same API-key → tenant rules as the REST API. With a missing or wrong key, a tool call returns an
+MCP error with the reason, not HTTP 401.
 
 ## Tools
 
@@ -11,7 +12,7 @@ same API-key → tenant rules as the REST API.
 | `document_upload` | `filename`, `content_base64` (or `path` over stdio), optional `language`, `wait_seconds` | Document metadata |
 | `document_status` | `document_id`, optional `wait_seconds` | Status |
 | `document_get` | `document_id` | Metadata |
-| `document_ocr` | `document_id`, `format` = `text` \| `markdown` \| `json` | Extracted content |
+| `document_ocr` | `document_id`, `format` = `text` \| `markdown` \| `json` | Extracted content, `final_text` with corrections, warnings, and the `engine` that read it |
 | `document_search` | `query`, optional `limit` | Matching documents with snippets |
 | `document_list` | optional `limit` | Recent documents |
 | `document_delete` | `document_id` | Confirmation |

@@ -145,6 +145,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             **({"commit": commit} if (commit := os.environ.get("RENDER_GIT_COMMIT")) else {}),  # set by Render, for the demo
             "database": "ok",
             "engine": {"name": service.engine.name, "version": service.engine.version()},
+            **({"fallback_engine": {"name": fb.name, "version": fb.version()}} if (fb := getattr(service.engine, "fallback", None)) else {}),
             "languages": sorted(service._languages or []),
             "auth": "demo session" if guard else "disabled (development mode)" if settings.dev_mode else "api-key",
             "max_upload_mb": settings.max_upload_mb,
@@ -166,7 +167,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
     def upload_document(
         t: JobTenant,
         file: Annotated[UploadFile, File(description="PDF or image")],
-        language: Annotated[str | None, Form(description="Tesseract languages, default tha+eng")] = None,
+        language: Annotated[str | None, Form(description="auto (default), or Tesseract languages such as tha+eng")] = None,
     ) -> dict:
         """Upload a PDF or image. Returns immediately with status `uploaded`; OCR runs in the background."""
         return service.upload(t, file.filename or "upload", file.file, language)

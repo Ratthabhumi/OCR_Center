@@ -246,6 +246,9 @@ def test_searchable_pdf_from_rotated_transparent_and_multi_page_images(tmp_path)
     class Engine:
         name = "fake"
 
+        def version(self):
+            return "1"
+
         def recognize(self, img, language):
             assert img.height > img.width
             return PageOCR(img.width, img.height, [Block((0, 0, 1, 1), [

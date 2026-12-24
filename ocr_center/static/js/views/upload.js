@@ -1,6 +1,6 @@
 // Upload. The queue lives outside the view, so it keeps going while you look at another page.
 import { h, L, api, getJson, parseError, authHeaders, server, sha256, fmtSize, fmtAgo } from "../core.js";
-import { button, link, select, stateTag, stateOf, LANGUAGES, icon } from "../ui.js";
+import { button, languageHint, link, select, stateTag, stateOf, LANGUAGES, icon } from "../ui.js";
 
 const items = []; // {file, name, phase, progress, error, doc, same}
 let language = "auto", running = false, redraw = () => {};
@@ -114,9 +114,9 @@ export function uploadView() {
     h("label", { class: "drop", for: "file" }, icon("upload"), h("strong", {}, L("Drop files here, or choose them", "ลากไฟล์มาวาง หรือกดเพื่อเลือกไฟล์")),
       h("span", {}, L(`PDF, PNG, JPEG, TIFF, WEBP or BMP. Up to ${max} MB each.`, `PDF, PNG, JPEG, TIFF, WEBP หรือ BMP ไฟล์ละไม่เกิน ${max} MB`))),
     h("div", { class: "field" }, h("label", { for: "lang" }, L("Language in the document", "ภาษาในเอกสาร")), select(LANGUAGES(), language, v => { language = v; }, { id: "lang" }),
-      h("p", { class: "muted small" }, L("Applies to the files you add next.", "ใช้กับไฟล์ที่จะเพิ่มต่อจากนี้"))),
+      h("p", { class: "muted small" }, L("Applies to the files you add next.", "ใช้กับไฟล์ที่จะเพิ่มต่อจากนี้")), languageHint()),
     sampleButtons(), live, list,
-    h("p", { class: "muted" }, L("The original file is stored unchanged. Text the engine reads can be wrong, so compare names, dates and amounts with the original.", "ระบบเก็บไฟล์ต้นฉบับไว้ตามเดิม ข้อความที่เครื่องอ่านอาจผิดได้ จึงควรเทียบชื่อ วันที่ และจำนวนเงินกับต้นฉบับ")));
+    h("p", { class: "muted" }, L("The original file is stored unchanged. Text the engine reads can be wrong, so compare names, dates, ID numbers and amounts with the original.", "ระบบเก็บไฟล์ต้นฉบับไว้ตามเดิม ข้อความที่เครื่องอ่านอาจผิดได้ จึงควรเทียบชื่อ วันที่ เลขประจำตัว และจำนวนเงินกับต้นฉบับ")));
   redraw();
   return { el, title: L("Upload", "อัปโหลด"), destroy() { redraw = () => {}; } };
 }

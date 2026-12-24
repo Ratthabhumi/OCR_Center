@@ -5,6 +5,22 @@ Release notes are in [docs/releases](docs/releases).
 
 ## [Unreleased]
 
+### Added
+- `.env.pilot.example`: one set of settings for a local pilot with OpenThai and Tesseract as the fallback.
+- Every page records `engine_version`. `/health` shows `fallback_engine`, and MCP `document_ocr` returns `engine`.
+- The review screen says what read the page, the accuracy screen what this server reads with, and the demo banner
+  names its engine.
+
+### Changed
+- OpenThai is the recommended engine for a local pilot. The app without settings and the demo still use Tesseract.
+
+### Fixed
+- `engine` of a document names what read its pages. It named the selected engine, also for a PDF read from its
+  own text and for pages that went to the fallback.
+- An OpenThai result with only blank lines goes to Tesseract.
+- The warning about a page that went to the fallback is shown in Thai.
+- With OpenThai, the language choice says that only the fallback uses it.
+
 ## [0.2.0] - pre-release
 
 ### Added

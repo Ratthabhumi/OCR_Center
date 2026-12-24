@@ -1,5 +1,5 @@
 // Reusable pieces: icons, buttons, states, dialogs, notices.
-import { h, L, fmtAgo, fmtSize, pagesText, looseRegExp } from "./core.js";
+import { h, L, fmtAgo, fmtSize, pagesText, looseRegExp, server } from "./core.js";
 
 const PATHS = {
   overview: "M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z",
@@ -60,6 +60,11 @@ export const LANGUAGES = () => [
   ["tha", L("Thai", "ไทย")], ["eng", L("English", "อังกฤษ")]];
 export const languageName = code => LANGUAGES().find(([c]) => c === code)?.[1] || code;
 
+/** OpenThai reads both languages at once, so there the choice only reaches a page that falls back. */
+export const languageHint = () => server.info.fallback_engine && h("p", { class: "muted small" },
+  L(`${engineName(server.info.engine.name)} always reads Thai and English together. This choice is only used for a page that goes to ${engineName(server.info.fallback_engine.name)}.`,
+    `${engineName(server.info.engine.name)} อ่านไทยและอังกฤษพร้อมกันเสมอ ตัวเลือกนี้มีผลเฉพาะหน้าที่ส่งต่อให้ ${engineName(server.info.fallback_engine.name)}`));
+
 export function select(options, value, onchange, attrs = {}) {
   const el = h("select", { ...attrs, onchange: () => onchange?.(el.value) }, options.map(([v, text]) => h("option", { value: v }, text)));
   el.value = value;
@@ -72,8 +77,24 @@ export function marked(text, query) {
   return m ? [text.slice(0, m.index), h("mark", {}, m[0]), text.slice(m.index + m[0].length)] : [text];
 }
 
+export const engineName = name => ({ tesseract: "Tesseract", openthai: "OpenThai" })[name] || name;
+/** What read the pages of one stored result. Taken from its pages, because older results name only the selected engine. */
+export function readBy({ engine, pages }) {
+  return [...new Set(pages.map(p => {
+    if (p.source !== "ocr") return L("PDF text layer", "ข้อความที่ฝังใน PDF");
+    const name = p.engine || engine.name;
+    return [engineName(name), p.engine_version || (name === engine.name && engine.version)].filter(Boolean).join(" ");
+  }))].join(", ");
+}
+
 /** OCR warnings come from the server in English. */
 export function pageWarning(what) {
+  const fell = /^(\w+) (failed|found no text); used (\w+)$/.exec(what);
+  if (fell) {
+    const [first, second] = [engineName(fell[1]), engineName(fell[3])];
+    return fell[2] === "failed" ? L(`${first} failed on this page, so ${second} read it`, `${first} อ่านหน้านี้ไม่สำเร็จ จึงใช้ ${second} อ่านแทน`)
+      : L(`${first} found no text on this page, so ${second} read it`, `${first} ไม่พบข้อความในหน้านี้ จึงใช้ ${second} อ่านแทน`);
+  }
   const thai = what.startsWith("low OCR confidence") ? `ตัวอ่านไม่มั่นใจ ${what.replace("low OCR confidence", "")}`
     : what === "no text found" ? "ไม่พบข้อความ"
     : what.startsWith("text layer looks corrupted") ? "ข้อความที่ฝังใน PDF เสีย จึงอ่านจากภาพแทน"
