@@ -39,6 +39,11 @@ Fixed after the validation, for 0.2.0 ([`tests/test_integrity.py`](../tests/test
 11. A document that crashed the service was tried again at every start, without a limit.
 12. An older backup could not be restored after a newer version had created its tables.
 
+Fixed in the closure review ([`tests/test_hardening.py`](../tests/test_hardening.py)):
+
+13. A document named the selected engine, not the one that read it. A PDF read only from its own text said "tesseract", and a document that Tesseract had read as the fallback said "openthai". The pages were right, the document was not.
+14. An OpenThai result with only blank lines counted as text, so the page did not go to Tesseract.
+
 ## Known limitations
 
 - The history records when and what, not who: an API key identifies a team, not a person.

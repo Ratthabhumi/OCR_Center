@@ -143,7 +143,11 @@ def test_digital_pdf_uses_its_text_layer(client):
     r = client.post("/api/documents", files={"file": ("d.pdf", bytes(pdf.output()))}).json()
     d = wait_done(client, r["id"])
     assert d["status"] == "completed"
-    assert client.get(f"/api/documents/{d['id']}/result").json()["result"]["pages"][0]["source"] == "pdf-text-layer"
+    result = client.get(f"/api/documents/{d['id']}/result").json()["result"]
+    page = result["pages"][0]
+    assert page["source"] == "pdf-text-layer" and page["engine"] is None and page["engine_version"] is None
+    # No engine read this document, so none is named.
+    assert d["engine"] == result["engine"]["name"] == "pdf-text-layer" and d["engine_version"] is None
 
 
 class FakeOriginalEngine:
@@ -151,6 +155,9 @@ class FakeOriginalEngine:
 
     def __init__(self, result, fallback):
         self.result, self.fallback, self.sizes = result, fallback, []
+
+    def version(self):
+        return "1"
 
     def recognize(self, image, language):
         self.sizes.append(image.size)
@@ -162,6 +169,7 @@ class FakeOriginalEngine:
 @pytest.mark.parametrize("result, engine, warning", [
     (PageOCR(9, 9, [Block((0, 0, 9, 9), [Line("ok", 95.0, (0, 0, 9, 9))])]), "fake", None),
     (PageOCR(9, 9, []), "tesseract", "found no text"),
+    (PageOCR(9, 9, [Block((0, 0, 9, 9), [Line(" ", 95.0, (0, 0, 9, 9))])]), "tesseract", "found no text"),
     (RuntimeError("model crashed"), "tesseract", "failed"),
 ])
 def test_second_engine_falls_back_to_tesseract_per_page(result, engine, warning):
@@ -173,6 +181,33 @@ def test_second_engine_falls_back_to_tesseract_per_page(result, engine, warning)
     assert fake.sizes == [Image.open(path).size]  # the untouched original
     assert page["engine"] == engine
     assert (page["text"] == "ok") if warning is None else (warning in page["warnings"][0] and len(page["text"]) > 100)
+
+
+def test_the_document_names_the_engines_that_read_it(client, monkeypatch):
+    """It used to name the selected engine, also when Tesseract had read every page."""
+    svc = client.app.state.service
+    tesseract, page = svc.engine, PageOCR(9, 9, [Block((0, 0, 9, 9), [Line("ok", 95.0, (0, 0, 9, 9))])])
+    monkeypatch.setattr(svc, "engine", FakeOriginalEngine(RuntimeError("model crashed"), tesseract))
+    d = wait_done(client, upload(client, "letter_en.jpg")["id"])
+    url = f"/api/documents/{d['id']}"
+    assert (d["engine"], d["engine_version"], d["review"]) == ("tesseract", tesseract.version(), "needs_review")
+    client.put(url + "/pages/1/correction", json={"text": "typed by a person"})
+
+    svc.engine.result = page  # the engine works again: read it once more
+    client.post(url + "/reprocess")
+    d = wait_done(client, d["id"])
+    result = client.get(url + "/result").json()
+    assert (d["engine"], d["engine_version"], d["warnings"]) == ("fake", "1", [])
+    assert result["text"] == "ok" and result["final_text"] == "typed by a person"
+    old, = client.get(url + "/result/history").json()
+    assert old["engine"]["name"] == old["result"]["pages"][0]["engine"] == "tesseract"
+
+    answers = iter([page, PageOCR(9, 9, [])])
+    monkeypatch.setattr(svc.engine, "recognize", lambda img, lang: next(answers))
+    d = wait_done(client, upload(client, "invoice_scanned_2p.pdf")["id"])
+    assert d["engine"] == "fake + tesseract" and d["warnings"][0] == "page 2: fake found no text; used tesseract"
+    health = client.get("/health").json()
+    assert (health["engine"]["name"], health["fallback_engine"]["name"]) == ("fake", "tesseract")
 
 
 @pytest.mark.skipif(not os.environ.get("OCR_OPENTHAI_DIR"), reason="the optional OpenThai model is not installed")

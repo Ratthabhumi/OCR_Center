@@ -24,9 +24,17 @@ All errors share one shape:
 {"error": {"code": "not_found", "message": "document not found"}}
 ```
 
-Typical statuses: `400` text that cannot be stored, `401` missing or invalid key, `403` without API keys, a host name other than localhost, `404` unknown document,
-`413` upload too large, `415` unsupported file type, `422` invalid request,
-`429` rate limit reached.
+| Status | When |
+|---|---|
+| `400` | Empty file, unknown language, or text that cannot be stored |
+| `401` | API keys are set and the key is missing or wrong |
+| `403` | No API keys are set and the request uses a host name other than localhost. In the demo, a feature that is turned off |
+| `404` | Unknown document or page, or a document of another tenant |
+| `409` | `not_ready`: the document has no result yet, or reading it failed. `busy`: it is being read, so it cannot be queued again. Check `/status` |
+| `413` | Upload too large |
+| `415` | Unsupported file type |
+| `422` | Invalid request, or a page or searchable PDF that cannot be made from this file |
+| `429` | Rate limit reached |
 
 ## Endpoints
 
@@ -50,10 +58,14 @@ Typical statuses: `400` text that cannot be stored, `401` missing or invalid key
 | `POST` | `/api/documents/{id}/reprocess` | Queue OCR again, optionally with another `language`. Corrections stay. If it fails, the earlier result stays and `error` says why |
 | `GET` | `/api/documents/{id}/result/history` | The OCR results that reprocessing replaced, oldest first: `version`, `engine`, `language`, `created_at`, `replaced_at` and the full `result` |
 | `DELETE` | `/api/documents/{id}` | Delete metadata, result and stored files |
-| `GET` | `/health` | Version, database state, engine and version, installed languages, auth mode |
+| `GET` | `/health` | Version, database state, selected engine, `fallback_engine` if there is one, installed languages, auth mode |
 
 A completed document has a `review` field. `needs_review`: a page was flagged, or has an OCR warning
 that no person has checked. `verified`: a person checked every page. `unverified`: anything else.
+
+`engine` and `engine_version` of a document name what really read it, not what is selected: `openthai + tesseract`
+when some pages went to the fallback, `pdf-text-layer` with no version when no page needed OCR. Results stored
+before this was added name the selected engine; their pages are right.
 
 ## Example session
 
@@ -73,7 +85,8 @@ The structure is that of the page: where each line is and how sure the engine wa
 what a line means, so there are no fields such as invoice number or total.
 
 `GET /api/documents/{id}/result` returns `result` with one entry per page.
-Each page records its `source` (`pdf-text-layer` or `ocr`), mean confidence,
+Each page records its `source` (`pdf-text-layer` or `ocr`), the `engine` and `engine_version` that read it
+(`null` for a text layer), mean confidence,
 any preprocessing applied, warnings, and `blocks` → `lines`. OCR pages carry a
 bounding box (`[x0, y0, x1, y1]` in rendered-page pixels) and confidence for
 every block and line; text-layer pages carry `null` boxes. The result also

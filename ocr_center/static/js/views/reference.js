@@ -1,6 +1,6 @@
 // Two reading pages: how accurate the text is, and how to connect other software.
 import { h, L, server } from "../core.js";
-import { codeBlock, link } from "../ui.js";
+import { codeBlock, engineName, link } from "../ui.js";
 
 const REPORT = "https://github.com/Ratthabhumi/OCR_Center/blob/main/docs/benchmark.md";
 const table = (caption, head, rows) => h("div", { class: "table-scroll", tabindex: "0", role: "region", "aria-label": caption }, h("table", {}, h("caption", {}, caption),
@@ -8,10 +8,14 @@ const table = (caption, head, rows) => h("div", { class: "table-scroll", tabinde
 
 /** Numbers are copied from docs/benchmark.md (December 2026). Change them there first. */
 export function accuracy() {
-  const using = server.info.engine.name;
+  const { engine, fallback_engine: fallback, demo } = server.info, using = engine.name;
+  const label = e => `${engineName(e.name)} ${e.version}`;
   const mark = name => (using === name.toLowerCase() ? L(`${name} (in use here)`, `${name} (ใช้อยู่ที่นี่)`) : name);
   const el = h("article", { class: "reading" }, h("h1", {}, L("How far to trust the text", "เชื่อข้อความที่อ่านได้แค่ไหน")),
-    h("p", { class: "lead" }, L("OCR makes mistakes, and some of them look perfectly normal. Compare names, dates and amounts with the original before you use them.", "OCR อ่านผิดได้ และบางครั้งที่ผิดก็ดูปกติ ควรเทียบชื่อ วันที่ และจำนวนเงินกับต้นฉบับก่อนนำไปใช้")),
+    h("p", { class: "lead" }, L("OCR makes mistakes, and some of them look perfectly normal. Compare names, dates, ID numbers and amounts with the original before you use them.", "OCR อ่านผิดได้ และบางครั้งที่ผิดก็ดูปกติ ควรเทียบชื่อ วันที่ เลขประจำตัว และจำนวนเงินกับต้นฉบับก่อนนำไปใช้")),
+    h("p", {}, L(`This server reads with ${label(engine)}.`, `เซิร์ฟเวอร์นี้อ่านด้วย ${label(engine)}`), " ",
+      fallback && L(`A page it cannot read goes to ${label(fallback)}, and that page gets a warning.`, `หน้าที่อ่านไม่ได้จะส่งให้ ${label(fallback)} อ่านแทน และหน้านั้นจะมีคำเตือน`),
+      demo && using === "tesseract" && L("A local install can use OpenThai, which did better in the test below.", "ถ้าติดตั้งเอง เลือกใช้ OpenThai ได้ ซึ่งทำได้ดีกว่าในการทดสอบด้านล่าง")),
     h("h2", {}, L("What each word means here", "คำที่ใช้ในระบบนี้หมายถึงอะไร")),
     h("dl", { class: "terms" }, [
       [L("Engine score", "คะแนนจากตัวอ่าน"), L("How sure the engine was about a line, from 0 to 100. It is not accuracy: a line can score 95 and hold a wrong digit.", "ตัวอ่านมั่นใจในบรรทัดนั้นแค่ไหน ตั้งแต่ 0 ถึง 100 ไม่ใช่ความแม่นยำ บรรทัดที่ได้ 95 ก็อาจมีตัวเลขผิด")],

@@ -12,7 +12,7 @@
 | Service layer | `ocr_center/service.py` | All business logic. Every method takes a tenant and every query filters on it |
 | Worker | `ocr_center/worker.py` | Claims queued documents with `FOR UPDATE SKIP LOCKED`, runs the pipeline, records results or errors |
 | Pipeline | `ocr_center/pipeline.py` | Per page: text-layer check, render, preprocess, OCR, build text / Markdown / JSON |
-| Engines | `ocr_center/engines/` | `OCREngine` interface; `tesseract.py` is the current implementation |
+| Engines | `ocr_center/engines/` | `OCREngine` interface with two implementations, `tesseract.py` and `openthai.py` |
 | Searchable PDF | `ocr_center/searchable.py` | Puts the stored text, corrections applied, behind the original pages |
 | Storage | `ocr_center/storage.py` | `Storage` protocol; local filesystem implementation under `OCR_DATA_DIR/files/<tenant>/<id>/` |
 | MCP | `ocr_center/mcp_server.py` | Seven tools that wrap the service layer; Streamable HTTP and stdio entry point |
@@ -35,14 +35,15 @@
 ## Design decisions and trade-offs
 
 **PostgreSQL as the job queue.** The `documents.status` column is the queue.
-Workers claim rows with `SKIP LOCKED`, so several threads or processes can share
+Workers claim rows with `SKIP LOCKED`, so several worker threads can share
 it safely. Jobs survive restarts, and rows left in `processing` by a crash are
 requeued at startup. Trade-off: throughput is bounded by one database, which is
 far above what CPU-bound OCR needs at this scale. Avoids running Redis/Celery.
 
 **One process.** Web, REST, MCP and workers share one process and one
-connection pool. Simple to deploy and debug. Scaling out means running more
-copies against the same database; the queue already supports that.
+connection pool. Simple to deploy and debug. Run one app container only: at startup
+it queues every unfinished document again, including one that another copy is still reading, and files and
+the rate limit are local to it. For more throughput, raise `OCR_WORKERS`.
 
 **Trigram search instead of full-text search.** Thai is written without spaces
 between words, and OCR inserts spaces inconsistently. `to_tsvector` needs word
@@ -69,12 +70,13 @@ it says what the web page says. OCRmyPDF was used before; it can only add what a
 moment, which left out corrections and ignored the selected engine.
 
 **Engine behind an interface.** Engine choice should follow measured accuracy
-on real documents, so the engine is isolated behind `OCREngine`. Tesseract is the default; OpenThai OCR Text
-is optional and falls back to Tesseract page by page.
+on real documents, so the engine is isolated behind `OCREngine`. The local pilot uses OpenThai OCR Text, which falls back to
+Tesseract page by page. Without settings the app uses Tesseract, because that needs no model. Each page of a
+result names the engine that read it, and the document names all of them.
 
 ## Deployment
 
 `docker-compose.yml` runs two containers: `app` (this service, with Tesseract
-installed) and `db` (`postgres:16`). Volumes `pgdata` and `files`
+installed, and OpenThai when built with the pilot settings) and `db` (`postgres:16`). Volumes `pgdata` and `files`
 hold all state. The app port is bound to `127.0.0.1` because the default
 configuration has no authentication.

@@ -98,19 +98,19 @@ jobs:
   openthai:
     runs-on: ubuntu-24.04
     env:
-      WITH_OPENTHAI: 1
-      OCR_ENGINE: openthai
       OCR_API_KEYS: key-a:tenant-a,key-b:tenant-b
     steps:
       - uses: actions/checkout@v7
-      - name: Build with the optional engine and start
-        run: docker compose up -d --build
+      - name: Build and start with the local pilot settings
+        run: |
+          cp .env.pilot.example .env
+          docker compose up -d --build
       - name: Two tenants, corrections and restart with OpenThai
         run: |
           python3 scripts/check_deployment.py seed http://localhost:8000 /tmp/state.json
           docker compose restart
           python3 scripts/check_deployment.py verify http://localhost:8000 /tmp/state.json
-          curl -fsS http://localhost:8000/health
+          curl -fsS http://localhost:8000/health | grep '"engine":{"name":"openthai"' | grep '"fallback_engine":{"name":"tesseract"'
       - name: The Thai sample is read correctly
         run: |
           docker compose exec -T app python - <<'PY'

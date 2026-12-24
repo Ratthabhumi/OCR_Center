@@ -1,38 +1,87 @@
-# Final acceptance, December 2026
+# Final acceptance, 24 December 2026
 
-## Private pilot: GO, with conditions
+| Use | Verdict |
+|---|---|
+| **Core product** | **GO.** The whole workflow runs and is tested |
+| **Private pilot**, one machine or a private network, trusted users | **CONDITIONAL GO**, see [the conditions](#conditions-for-the-private-pilot) |
+| **Public or commercial production** | **NO-GO**, see [what is missing](#public-or-commercial-production-no-go) |
 
-A small group of trusted users can use OCR_Center on one machine or a private network if:
+## What the product is
 
-1. **It is version 0.2.0 or later**, built from `main` until that release is published. The 0.1.0 image lacks the fixes.
-2. **`OCR_ENGINE=openthai` is on.** With Tesseract alone, slide photos are not usable (47% error).
-3. **`OCR_API_KEYS` is set** to long random values and `.env` is kept private.
-4. **People check amounts, names and dates against the image** before relying on them.
-5. **Backups are made regularly** to another disk, as the [operator guide](operations.md) describes, and restored once as a trial.
-6. **The licence allows it.** It covers evaluation only; other use needs the owner's permission.
+OCR_Center turns Thai and English documents into text that can be checked, corrected, searched and exported. It has a web page, a REST API and an MCP server for AI assistants, over the same stored documents.
 
-| Criterion | Result | Evidence |
+- **Input:** PDF, PNG, JPEG, WebP, TIFF and BMP.
+- **Output:** text, Markdown, JSON with pages, lines, boxes and scores, and a searchable PDF.
+- **Workflow:** upload, read, compare each line with the original, correct, mark as checked, search and export. The original file, the OCR text and the correction are stored apart, and reading again keeps all three.
+
+## Which engine reads
+
+| Setup | Engine | If a page fails or comes back empty |
 |---|---|---|
-| One engine works reliably on the tested datasets | Pass, provisional | OpenThai: 3.3% error on slides, 9.9% on screenshots, no page above 30%. The reference text is not human-verified. [benchmark.md](benchmark.md) |
-| Method and limits documented | Pass | [benchmark.md](benchmark.md) |
-| Originals stay intact | Pass | SHA-256 checked after OCR, correction, restart and restore |
-| Output traceable to its source | Pass | File hash, page, engine and line boxes in every result |
-| Corrections persistent and auditable | Pass | History with time, status and OCR text. It does not record which person made the change |
-| Reading again loses nothing | Pass | Earlier results kept, corrections stay, a failed re-read changes nothing. [quality-report.md](quality-report.md) |
-| Exports match what the page shows | Pass | Text, JSON and searchable PDF include corrections |
-| Storage and retrieval across restarts | Pass | [deployment-verification.md](deployment-verification.md) |
-| Tenant isolation | Pass | Two tenants over REST and MCP |
-| No open critical or high security finding | Pass | [security-audit.md](security-audit.md) |
-| Docker Compose install reproducible | Pass | Windows 11 PC and Ubuntu CI |
-| Tests and CI | Pass | See the pull request |
-| Known limitations documented | Pass | [quality-report.md](quality-report.md) |
+| Local pilot, [`.env.pilot.example`](../.env.pilot.example) | OpenThai OCR Text 2.2 | Tesseract 5 reads the page, with a warning on it |
+| Public demo | Tesseract 5 | No second engine |
+| App without settings | Tesseract 5 | No second engine |
+
+- A PDF page with usable text of its own is not read by any engine, and names none.
+- The engine is recorded for every page. The document names every engine that read a page.
+- OpenThai ignores the language choice. Only the Tesseract fallback uses it.
+- Typhoon was benchmarked and is not in the product.
+
+## Evidence
+
+**Automated** means a test in the repository. **Run** means a script or a browser check on a real install on the owner's PC on 23 and 24 December 2026, with synthetic samples only.
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| Tests | 74 passed, none skipped | `pytest` with PostgreSQL 16, Tesseract 5.3.0 and the real OpenThai model |
+| End to end | Run, 24 of 24 | `verify_e2e.py`, Tesseract: REST, MCP over HTTP and stdio, a 40-page PDF, recovery after `kill -9` |
+| Engine and fallback recorded correctly | Automated | [`test_hardening.py`](../tests/test_hardening.py). The new tests fail on the code before this review |
+| Originals and OCR text unchanged by corrections | Automated and run | SHA-256 and text compared after correction, restart and restore |
+| Corrections and earlier readings kept | Automated and run | `check_deployment.py`, OpenThai |
+| Two tenants cannot see each other | Automated and run | REST and MCP |
+| Restart, backup and restore | Run with OpenThai | Restored into an empty install. A damaged backup and an install with documents are refused |
+| Upgrade from 0.1.0 | Run | `check_upgrade.sh` to the pilot settings: upgraded in place, and a 0.1.0 backup restored |
+| Web page | Run with both engines | `check_ui.py`: 9 screens, 5 widths, Thai and English, axe rules for WCAG 2.2 AA. No screen reader or real phone was used |
+| Demo mode | Run locally | `check_demo.py`, including session isolation and limits |
+| Accuracy | **Provisional** | [benchmark.md](benchmark.md): OpenThai 9.9% error on screenshots and 3.3% on slide photos. **0 of 60 pages were checked by a person** |
+| Security | Reviewed in the project, not independently | [security-audit.md](security-audit.md) |
+
+These results are from the PC, not from GitHub CI. CI runs on the pull request. The published 0.2.0 does not contain these changes.
+
+## Known limitations
+
+- **Not implemented:** fields such as invoice number, date or total, tables as structure, handwriting support, user accounts.
+- **Not measured:** invoices, forms and paper scans from real use, and the accuracy of names, dates, ID numbers and amounts on their own.
+- **A high score is not accuracy.** It says how sure the engine is, and a wrong number can score high.
+- The history says when a page was corrected, not by whom.
+- One app container only. ARM machines and macOS were not tested.
+
+More in the [quality report](quality-report.md).
+
+## Conditions for the private pilot
+
+1. Use the settings in `.env.pilot.example`, with a random key for every team. Keep `.env` private.
+2. Keep the port on the machine or a private network. There is no HTTPS.
+3. A person checks names, dates, ID numbers and amounts against the image before anyone relies on them.
+4. Back up regularly to another disk and try one restore. Backups are not encrypted.
+5. The licence covers evaluation only. Other use needs the owner's permission.
+
+Install: [install.md](install.md). Running it, backup, restore and upgrade: [operations.md](operations.md).
 
 ## Public or commercial production: NO-GO
 
-Still missing: user accounts or OAuth, key management, HTTPS, monitoring and alerting, encrypted off-machine backups, quotas, a privacy and retention policy, an independent security review, and accuracy checked by a person on real invoices, forms and paper scans.
+Blockers, most important first:
 
-## What the owner needs to do
+1. Accuracy checked by a person, on real documents of the kind it will be used for.
+2. User accounts or OAuth, and a way to change and withdraw keys.
+3. HTTPS.
+4. A privacy and retention policy.
+5. An independent security review.
+6. Encrypted backups off the machine, monitoring and alerts.
+7. Quotas, and running more than one app container.
 
-- Check the reference text with `scripts/verify_reference.py` ([how](benchmark.md#checking-the-reference-text)), so the accuracy numbers stop being provisional.
-- Decide whether OpenThai becomes the default.
-- Publish the 0.2.0 release.
+## What the owner does next
+
+1. Review these changes and approve the commit and pull request.
+2. Back up the existing install and move it to the pilot settings ([operations.md](operations.md)).
+3. Check the reference text with `scripts/verify_reference.py` ([how](benchmark.md#checking-the-reference-text)).
