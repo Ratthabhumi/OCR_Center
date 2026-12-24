@@ -19,7 +19,7 @@ OCR_Center turns Thai and English documents into text that can be checked, corre
 | Setup | Engine | If a page fails or comes back empty |
 |---|---|---|
 | Local pilot, [`.env.pilot.example`](../.env.pilot.example) | OpenThai OCR Text 2.2 | Tesseract 5 reads the page, with a warning on it |
-| Public demo | Tesseract 5 | No second engine |
+| Public demo, [`render.yaml`](../render.yaml) | OpenThai OCR Text 2.2, low-memory mode | Tesseract 5 reads the page, with a warning on it |
 | App without settings | Tesseract 5 | No second engine |
 
 - A PDF page with usable text of its own is not read by any engine, and names none.
