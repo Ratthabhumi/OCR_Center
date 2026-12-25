@@ -16,12 +16,14 @@ class Line:
     text: str
     confidence: float | None  # 0-100, None when the engine gives none
     bbox: tuple[int, int, int, int]  # x0, y0, x1, y1 in page pixels
+    formulas: list[str] = field(default_factory=list)  # LaTeX in this line; in `text` each stands between $ signs
 
 
 @dataclass
 class Block:
     bbox: tuple[int, int, int, int]
     lines: list[Line] = field(default_factory=list)
+    kind: str = "text"  # or "chart": the labels and axis numbers printed on a chart, not its data
 
 
 @dataclass

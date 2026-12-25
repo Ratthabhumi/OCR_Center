@@ -142,6 +142,7 @@ Look here first. Extend one of these instead of making a second version.
 | Facts | `.facts` | Label and value pairs in a `dl` |
 | Code | `codeBlock()` | Copy button included |
 | Icon | `icon()` | One 24-unit path in `PATHS`, 2 px stroke, hidden from screen readers |
+| Formula | `math()`, `formulasIn()` in `js/math.js`, `.formulas` | Drawn under the editable line as MathML, by the browser, at 1.25rem. The line keeps the LaTeX, and the drawing follows it while a person types. LaTeX the file does not know gets a sentence instead of a wrong drawing |
 | Viewer | `createViewer()` | Zoom 25% to 500%, drag to move, boxes only when positions fit the page |
 
 There are no cards, drawers, tooltips or dropdown menus. Lists use lines, choices use native `<select>`, and hints use visible text or `title`. *Proposed*, only if a real need appears: a drawer should be a `<dialog>` with the same border and backdrop.
@@ -172,6 +173,7 @@ One primary button per view region. Destructive actions always ask first through
 - **Reading again:** corrections stay in use and the replaced OCR text is kept under Details, "Earlier readings". If reading again fails, the earlier result is shown with an alert that says so.
 - **Identity:** history shows when and what, not who, because an API key belongs to a team.
 - **Export:** each format says whether it includes corrections. Update that sentence whenever the export changes.
+- **Formulas and charts:** a formula is LaTeX between `$` signs, only where the server reads formulas (`+formulas` in the engine version). Say that a symbol can be wrong. A chart gives its printed words and axis numbers, never values; do not draw or suggest them.
 - **Not available today:** named fields such as invoice number or total, and table cells. Do not design screens that suggest them.
 - **Measured numbers** on the accuracy screen come from `docs/benchmark.md` and always say next to them who compared the reference text with the images, and how. Do not call them checked by a person until a person has compared every line. A quick look does not count.
 

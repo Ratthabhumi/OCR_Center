@@ -47,6 +47,12 @@ Hugging Face and checks its hashes. If the engine fails on a page or finds no te
 page goes to Tesseract with a warning. Documents that are already stored keep their text until you
 press **Read again**. To go back, set `OCR_ENGINE=tesseract` and run `docker compose up -d`.
 
+### Formulas and charts
+
+The pilot settings also turn on formula reading (`OCR_FORMULAS=true` and `WITH_FORMULAS=1`). The build then downloads two more
+models, about 250 MB: PP-DocLayoutV3 (Apache-2.0) and Pix2Text MFR 1.5 (MIT). A formula comes out as LaTeX between
+`$` signs, and the review screen draws it. Without the two lines everything else works as before.
+
 ## Upgrade
 
 With OpenThai, follow the [operator guide](operations.md#6-update) instead. Otherwise, download the new `docker-compose.yml`, then:
