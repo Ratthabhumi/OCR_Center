@@ -16,6 +16,8 @@ Release notes are in [docs/releases](docs/releases).
 ### Changed
 - OpenThai is the recommended engine for a local pilot, and the public demo uses it in low-memory mode. The app
   without settings still uses Tesseract.
+- The accuracy screen and the docs say that formulas and charts are not read reliably, and who checked the reference
+  text. The benchmark numbers are new: an AI assistant compared the reference text with the images line by line.
 
 ### Fixed
 - `engine` of a document names what read its pages. It named the selected engine, also for a PDF read from its

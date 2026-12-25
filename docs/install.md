@@ -35,7 +35,7 @@ They survive `docker compose down`, restarts and upgrades.
 ## Use the OpenThai engine (recommended)
 
 It read photographed slides and screenshots better than Tesseract in
-[my benchmark](benchmark.md), whose numbers are provisional. It runs on your machine. In a clone:
+[my benchmark](benchmark.md). It runs on your machine. In a clone:
 
 ```bash
 cp .env.pilot.example .env   # keep your own lines if you already have a .env

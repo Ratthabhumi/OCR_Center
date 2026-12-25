@@ -43,7 +43,7 @@ OCR_Center turns Thai and English documents into text that can be checked, corre
 | Upgrade from 0.1.0 | Run | `check_upgrade.sh` to the pilot settings: upgraded in place, and a 0.1.0 backup restored |
 | Web page | Run with both engines | `check_ui.py`: 9 screens, 5 widths, Thai and English, axe rules for WCAG 2.2 AA. No screen reader or real phone was used |
 | Demo mode | Run locally | `check_demo.py`, including session isolation and limits |
-| Accuracy | **Provisional** | [benchmark.md](benchmark.md): OpenThai 9.9% error on screenshots and 3.3% on slide photos. **0 of 60 pages were checked by a person** |
+| Accuracy | Measured on 60 pages | [benchmark.md](benchmark.md): OpenThai 9.4% error on screenshots and 4.7% on slide photos. An AI assistant compared the reference text with the images line by line on 25 December. The owner looked through it quickly. Formulas and charts are not measured and not read reliably |
 | Security | Reviewed in the project, not independently | [security-audit.md](security-audit.md) |
 
 These results are from the PC, not from GitHub CI. CI runs on the pull request. The published 0.2.0 does not contain these changes.
@@ -84,4 +84,4 @@ Blockers, most important first:
 
 1. Review these changes and approve the commit and pull request.
 2. Back up the existing install and move it to the pilot settings ([operations.md](operations.md)).
-3. Check the reference text with `scripts/verify_reference.py` ([how](benchmark.md#checking-the-reference-text)).
+3. For final numbers, compare the reference text line by line with `scripts/verify_reference.py` ([how](benchmark.md#checking-the-reference-text)).
