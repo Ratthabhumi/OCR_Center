@@ -206,6 +206,7 @@ main > .upload { display: grid; gap: var(--s5); max-width: 860px; }
 .line.active { background: var(--mist); }
 .line.active .line-main { padding: var(--s2) var(--s2) var(--s2) 0; }
 .crop { position: relative; overflow: hidden; margin-bottom: var(--s1); background: var(--white); } .crop img { position: absolute; max-width: none; }
+.formulas { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); padding: var(--s1) var(--s2) var(--s2); overflow-x: auto; font-size: 1.25rem; } .formulas:empty { display: none; }
 .was { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); padding-left: var(--s2); font-size: var(--t-small); color: var(--muted); overflow-wrap: anywhere; } .was:empty { display: none; }
 .missing { margin: var(--s4) var(--s2); } .missing ul { padding: var(--s2) var(--s4); color: var(--muted); }
 summary { cursor: pointer; min-height: 32px; font-weight: 500; color: var(--royal); }

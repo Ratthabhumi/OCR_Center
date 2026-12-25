@@ -21,6 +21,7 @@ services:
       context: .
       args:
         WITH_OPENTHAI: ${WITH_OPENTHAI:-0}
+        WITH_FORMULAS: ${WITH_FORMULAS:-0}
     depends_on:
       db:
         condition: service_healthy
@@ -30,6 +31,7 @@ services:
       # exposing the port beyond this machine.
       OCR_API_KEYS: ${OCR_API_KEYS:-}
       OCR_ENGINE: ${OCR_ENGINE:-tesseract}
+      OCR_FORMULAS: ${OCR_FORMULAS:-false}
       OCR_ALLOWED_HOSTS: ${OCR_ALLOWED_HOSTS:-}
       OCR_WORKERS: ${OCR_WORKERS:-1}
       OCR_MAX_UPLOAD_MB: ${OCR_MAX_UPLOAD_MB:-50}
