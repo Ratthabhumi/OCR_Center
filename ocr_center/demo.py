@@ -26,7 +26,7 @@ _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 # name -> (file in samples/, media type, label)
 SAMPLES = {
     "thai-invoice": ("invoice_scan.jpg", "image/jpeg", "ใบแจ้งหนี้ไทย (ภาพสแกน) / Thai invoice, noisy scan"),
-    "english-letter": ("letter_en.jpg", "image/jpeg", "English letter, scan"),
+    "english-letter": ("letter_en.jpg", "image/jpeg", "จดหมายอังกฤษ (ภาพสแกน) / English letter, scan"),
     "thai-pdf": ("invoice_scanned_2p.pdf", "application/pdf", "PDF ไทย 2 หน้า / Thai PDF, 2 pages"),
 }
 

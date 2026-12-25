@@ -1,5 +1,5 @@
 // Review: the original on the left, its text on the right, one page at a time.
-import { h, L, api, getJson, sendJson, fmtNum, looseRegExp } from "../core.js";
+import { h, L, api, getJson, sendJson, fmtNum, looseRegExp, serverText } from "../core.js";
 import { button, confirmDialog, engineName, icon, link, notify, pageWarning } from "../ui.js";
 import { createViewer, isLow, lineCrop } from "../viewer.js";
 import { toRows, fromRows } from "../lines.js";
@@ -27,7 +27,7 @@ export function reviewPane({ doc, result, source, query, startPage, base, onsave
     const failed = doc.status === "failed";
     text.append(h("div", { class: "reader-wait", role: failed ? "alert" : "status" },
       h("h2", {}, failed ? L("The engine could not read this file", "อ่านไฟล์นี้ไม่สำเร็จ") : doc.status === "processing" ? L("Reading the document…", "กำลังอ่านเอกสาร…") : L("Waiting to be read…", "รอคิวอ่าน…")),
-      h("p", {}, failed ? doc.error : L("The text appears here when it is ready. You can leave this page.", "ข้อความจะขึ้นที่นี่เมื่อพร้อม คุณออกจากหน้านี้ได้")),
+      h("p", {}, failed ? serverText(doc.error) : L("The text appears here when it is ready. You can leave this page.", "ข้อความจะขึ้นที่นี่เมื่อพร้อม คุณออกจากหน้านี้ได้")),
       failed && h("p", {}, L("The original file is still stored. Try reading it again, or upload a new copy if the file is damaged.", "ไฟล์ต้นฉบับยังเก็บไว้ ลองอ่านใหม่ หรืออัปโหลดไฟล์ใหม่ถ้าไฟล์เสีย")),
       failed && button(L("Read again", "อ่านใหม่"), readAgain, { kind: "primary", icon: "redo" })));
     viewer.show(1, null);

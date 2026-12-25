@@ -23,6 +23,9 @@ Release notes are in [docs/releases](docs/releases).
 - An OpenThai result with only blank lines goes to Tesseract.
 - The warning about a page that went to the fallback is shown in Thai.
 - With OpenThai, the language choice says that only the fallback uses it.
+- On a wide screen every page stopped at 1240 px and left the right side empty. The page now fills the window, with
+  content up to 1600 px in the middle.
+- Errors from the server and the name of the English demo sample are shown in Thai on the Thai screens.
 
 ## [0.2.0] - pre-release
 
