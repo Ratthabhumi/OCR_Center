@@ -95,6 +95,13 @@ export function pageWarning(what) {
     return fell[2] === "failed" ? L(`${first} failed on this page, so ${second} read it`, `${first} อ่านหน้านี้ไม่สำเร็จ จึงใช้ ${second} อ่านแทน`)
       : L(`${first} found no text on this page, so ${second} read it`, `${first} ไม่พบข้อความในหน้านี้ จึงใช้ ${second} อ่านแทน`);
   }
+  const added = /^(\w+) left out (\d+); added from (\w+): (.*)$/.exec(what);
+  if (added) {
+    const [first, second] = [engineName(added[1]), engineName(added[3])];
+    return L(`${first} left out ${added[2]}, added from ${second}. Check: ${added[4]}`, `${first} อ่านตกไป ${added[2]} จุด จึงเติมจาก ${second} ควรตรวจ: ${added[4]}`);
+  }
+  const missed = /^second read by (\w+) failed$/.exec(what);
+  if (missed) return L(`${engineName(missed[1])} could not check this page for missing text`, `${engineName(missed[1])} ตรวจหาข้อความที่ตกหล่นในหน้านี้ไม่สำเร็จ`);
   const thai = what.startsWith("low OCR confidence") ? `ตัวอ่านไม่มั่นใจ ${what.replace("low OCR confidence", "")}`
     : what === "no text found" ? "ไม่พบข้อความ"
     : what.startsWith("text layer looks corrupted") ? "ข้อความที่ฝังใน PDF เสีย จึงอ่านจากภาพแทน"

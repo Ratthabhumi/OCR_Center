@@ -74,6 +74,11 @@ on real documents, so the engine is isolated behind `OCREngine`. The local pilot
 Tesseract page by page. Without settings the app uses Tesseract, because that needs no model. Each page of a
 result names the engine that read it, and the document names all of them.
 
+**A second read fills gaps.** OpenThai can miss a short number that stands alone, such as the quantity in a table row.
+With `OCR_SECOND_READ`, Tesseract reads the page too, and `engines/pair.py` adds a number or an English word only where
+OpenThai read nothing inside one of its own lines. OpenThai's text is never replaced: where the two disagree, OpenThai
+made fewer errors. The page lists what was added as a warning, so it lands on the "To check" list.
+
 **Formulas are read first, then hidden.** With `OCR_FORMULAS`, one model finds formulas and charts and another writes
 each formula as LaTeX. The formula is painted over before OpenThai reads the page, so it does not come out twice, and is
 then put back into its line. A reading that is incomplete, unsure or plain words is dropped, and OpenThai reads that

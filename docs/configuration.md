@@ -12,6 +12,7 @@ Settings are environment variables, or lines in a `.env` file.
 | `OCR_OPENTHAI_DIR` | `/opt/openthai` | Folder with the OpenThai model |
 | `OCR_OPENTHAI_LOW_MEMORY` | `false` | For a host with 512 MB: runs OpenThai on ONNX Runtime with one thread and shrinks pages above 6 megapixels. On Linux also set `MALLOC_ARENA_MAX=2` and `MALLOC_TRIM_THRESHOLD_=100000`, or freed memory is not returned |
 | `OCR_FORMULAS` | `false` | Reads formulas as LaTeX and keeps chart labels apart from the text. Needs `OCR_ENGINE=openthai` and the formula models; the app does not start without them |
+| `OCR_SECOND_READ` | `false` | Tesseract also reads every page and fills in numbers and English words OpenThai left out, with a warning on the page. Needs `OCR_ENGINE=openthai`. Adds about 1 to 5 seconds a page |
 | `OCR_FORMULAS_DIR` | `/opt/formulas` | Folder with the formula models |
 | `OCR_WORKERS` | `1` | OCR worker threads |
 | `OCR_MAX_UPLOAD_MB` | `50` | Upload size limit |
