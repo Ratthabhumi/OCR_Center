@@ -83,6 +83,10 @@ What follows is the finding from before this change.
 
 On 16 of the 60 pages the owner noted that formulas, equations, symbols or charts are not covered or not read correctly. I compared the stored OpenThai output with the image on two of them: a simple formula such as max(S_T − K, 0) came out nearly right, the Black–Scholes formulas came out garbled with parts missing, and numbers on chart axes were mixed up. This was not measured, because the reference leaves these parts out. Reading them well would need a model made for formulas.
 
+## PaddleOCR, on synthetic files only
+
+Before this benchmark I compared Tesseract 5 with PaddleOCR (PP-OCRv5 Thai, on CPU) on synthetic Thai files. Tesseract's character error rate was 0 to 3.3%. PaddleOCR measured 63 to 70% on the synthetic invoices, so I kept Tesseract. PaddleOCR ran with a reduced input size to fit in memory, which may have hurt it, and I have not compared the two on real images. Read it as a result for my setup, not a verdict on PaddleOCR.
+
 ## Recommendation
 
 1. **Use OpenThai for the pilot**, with Tesseract as the automatic fallback for a page it cannot read. Turn it on with `OCR_ENGINE=openthai` ([install.md](install.md)).
