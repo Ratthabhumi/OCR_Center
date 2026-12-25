@@ -15,19 +15,21 @@
   <img src="https://img.shields.io/badge/license-evaluation%20only-64748b" alt="License: evaluation only">
 </p>
 
-OCR_Center reads the text in screenshots, photographed slides, chat and social media
-images, charts, infographics, and scanned or digital PDFs. It returns the text, and in the local pilot
-setup formulas as LaTeX. It does not interpret charts or rebuild tables. People can check that text against the original and correct it. It has a web UI, a REST API and MCP tools.
+OCR_Center reads Thai and English text from screenshots, photographed slides, chat images,
+infographics and PDFs. You check the text next to the original, correct it, search it, and
+export it as text, Markdown, JSON or a searchable PDF. It has a web UI, a REST API and MCP
+tools for AI assistants.
 
 **[Try the live demo](https://ocr-center-demo.onrender.com)** ·
-**[Download the latest release](https://github.com/Ratthabhumi/OCR_Center/releases)** ·
-**[Install it locally](#local-installation)**
+**[Install it](#install)** ·
+**[Read the docs](#documentation)**
 
-It works, and I run it with Docker Compose on my own machine. A normal install is for
-private use and is not ready to be exposed to the internet. The live demo runs a separate,
-limited [demo mode](docs/demo.md) on free hosting. It sleeps when nobody uses it, so the first
-load can take about a minute. Please do not upload private documents to it. See
-[Known limitations and security](#known-limitations-and-security).
+The demo reads with OpenThai on free hosting and can take about a minute to wake up. It deletes uploads after
+15 minutes, but please do not send it private documents.
+
+**Status:** I use it with Docker Compose on my own machine. It is made for one computer or a
+private network and is not ready to be a public service. The
+[limits](#what-it-does-not-do) are listed below.
 
 ## Why I built this
 
@@ -51,115 +53,44 @@ files in `samples/`.
 | **Details and evidence** | **On a phone** |
 | ![File hash, engine, pages and correction history](docs/screenshots/details.png) | <img src="docs/screenshots/review-mobile.png" alt="Review on a phone, with the strip of the original above the line" width="260"> |
 
-## Features
+## What it does
 
-- **Input:** JPEG, PNG, WEBP, TIFF, BMP and PDF. The file type is checked from the
-  file's contents, not its extension.
-- **Output:** plain text, Markdown, JSON and searchable PDF. The JSON has pages,
-  blocks and lines, with a confidence score and bounding box for each OCR line. The
-  searchable PDF has the same text as the web page, corrections included.
-- **Language selection:** `auto` by default, or a fixed language per upload.
-- **Review:** the original and its text sit side by side. Selecting a line marks its place
-  in the original and shows that strip of the image above the text.
-- **Corrections:** I can edit the text of any page in the web UI or over REST. The
-  correction is stored separately, so the OCR output is still there to compare or
-  go back to.
-- **Reading again:** a document can be read again, for example with another engine. The
-  earlier OCR result is kept, and saved corrections stay in use.
-- **Search:** Thai and English substring search that ignores spacing. It covers
-  OCR text, corrections and file names.
-- **Quality status:** a finished document is marked `completed`,
-  `completed_with_warnings` or `completed_no_text`. Warnings say which page had a
-  problem. Pages with a warning, and pages I flag, stay on a "To check" list until a
-  person has checked them.
-- **Folder processing:** a command-line script sends a folder of files through the
-  REST API and writes a manifest and a quality report.
+- **Reads** JPEG, PNG, WEBP, TIFF, BMP and PDF. The file type is checked from the contents, not
+  the extension.
+- **Reads formulas as LaTeX** when `OCR_FORMULAS=true`, which the recommended install turns on.
+- **Shows the original beside the text.** Select a line to see where it is on the page.
+- **Keeps every version.** The original file never changes, corrections are stored apart from the
+  OCR output, and reading a document again keeps the earlier result.
+- **Says what to check.** Pages with a warning, and pages you flag, stay on a "To check" list until
+  a person has checked them.
+- **Searches Thai and English** text, corrections and file names, ignoring spaces.
+- **Processes a folder** from the command line and writes a manifest and a quality report.
 
-## How it works
+## Accuracy
 
-<p align="center"><img src="docs/assets/architecture.svg" alt="OCR_Center architecture diagram" width="860"></p>
+I measured two private sets of real images, 30 pages each, on a PC without a GPU. The numbers are
+the share of characters read wrong, so lower is better.
 
-One Python process runs the web UI, REST API, MCP endpoint and OCR worker. REST
-and MCP call the same service code. A document uploaded through one can be read
-through the other.
-
-1. The upload is stored unchanged. Its SHA-256 is recorded.
-2. The document row in PostgreSQL is also the job. A worker thread claims it. Jobs
-   interrupted by a crash are queued again at startup.
-3. If a PDF page has a usable text layer, I use that text and skip OCR. Thai text
-   layers are sometimes corrupted, so I check each page. A bad page goes to OCR with
-   a warning.
-4. Other pages go to the selected engine. OpenThai gets the page as it is, and a page it
-   cannot read goes to Tesseract with a warning. For Tesseract, small pages are upscaled
-   first and noisy ones are denoised. Every page records which engine read it.
-5. With Tesseract in `auto` mode, OCR runs as `tha+eng` first. If at least 5% of the Thai and Latin
-   letters are Thai, I keep that result. If not, the page is also read as `eng`. The
-   English result wins unless its mean confidence is more than 2 points lower.
-6. A Tesseract page with no text, or mean confidence below 50, gets one retry at 2x size.
-   This applies only to images narrower than 3000 pixels. The retry uses the
-   language from step 5. It replaces the first result if it finds more lines or
-   scores more than 5 points higher.
-
-<p align="center"><img src="docs/assets/ocr-workflow.svg" alt="OCR processing workflow" width="860"></p>
-
-The code is in `ocr_center/`. The OCR steps are in
-[`pipeline.py`](ocr_center/pipeline.py), and
-[docs/architecture.md](docs/architecture.md) covers the data model and trade-offs.
-
-## Technology choices
-
-### Why I chose Tesseract
-
-I compared Tesseract 5 with PaddleOCR (PP-OCRv5 Thai, on CPU) on synthetic Thai
-files only. Tesseract's character error rate on the synthetic test files was 0 to
-3.3%. PaddleOCR measured 63 to 70% on the synthetic invoices, so I kept Tesseract.
-
-That is not evidence about real images. PaddleOCR also ran with a reduced input
-size to fit in memory, which may have hurt it. I have not compared the two on real
-images, so I read this as a result for my setup and not a verdict on PaddleOCR.
-
-I kept the OCR engine behind a small adapter
-([`engines/__init__.py`](ocr_center/engines/__init__.py)) so I can replace it
-without changing the API. OpenThai OCR Text did better on my real images, see below, so
-it is the engine I recommend for a local install, with Tesseract as the fallback.
-
-### Everything else
-
-| Part | Choice | Reason |
+| Images | Tesseract 5 | OpenThai OCR Text |
 |---|---|---|
-| API | Python 3.11+, FastAPI | Generates the OpenAPI docs from the code |
-| Database | PostgreSQL 16 | Holds metadata, results and the job queue, so I don't need Redis or Celery |
-| Search | `pg_trgm` on text with spaces removed | Thai has no spaces between words, so word-based search does not work well |
-| PDF | pypdfium2, pikepdf, img2pdf | pypdfium2 reads and renders pages; the other two put the stored text behind the original pages |
-| Web UI | Plain JavaScript modules and one style sheet | No build step and no packages to update |
-| Files | Local disk | Enough for one machine; storage sits behind an interface if that changes |
+| Phone screenshots | 13.7% | **9.4%** |
+| Photographed slides | 50.1% | **4.7%** |
 
-## OCR benchmark results
+**Before you quote these numbers:** an AI assistant transcribed the reference text and compared it
+with the images line by line. I looked through all 60 pages, but only quickly. The numbers leave
+out formulas and charts, and neither set has invoices, forms or paper scans.
 
-I compared engines on two private sets of real images, 30 pages each. The numbers are
-the share of characters read wrong, on a PC without a GPU.
+Formula reading was tried on the same pages. It returned 24 formulas, and 23 were right when an AI
+assistant compared them with the images. It often misses single symbols inside a sentence, and those
+misses are not counted. Check names, dates, numbers and formulas against the original before you use them.
 
-| Dataset | Tesseract 5 | OpenThai OCR Text |
-|---|---|---|
-| RawData: phone screenshots | 13.7% | 9.4% |
-| Quant101: photographed slides | 50.1% | 4.7% |
+[docs/benchmark.md](docs/benchmark.md) has the method, the timings and the Typhoon OCR results.
 
-**An AI assistant transcribed the reference text and compared it with the images line by
-line. I looked through all 60 pages, but only quickly.** The numbers leave out formulas and
-charts. Neither set has invoices, forms or paper scans.
-[docs/benchmark.md](docs/benchmark.md) has the method, Typhoon OCR results and limits.
+## Install
 
-Which engine runs where:
+You need Docker with Compose v2.
 
-| Setup | Engine |
-|---|---|
-| Local pilot, from a clone with [`.env.pilot.example`](.env.pilot.example) | OpenThai with formula reading, and Tesseract as the fallback for each page |
-| Released image without settings, or running from source | Tesseract. The released image does not contain the OpenThai model |
-| Live demo | OpenThai in low-memory mode, with Tesseract as the fallback |
-
-## Local installation
-
-**Recommended, with OpenThai.** You need Docker and Git:
+### Recommended: OpenThai with formula reading
 
 ```bash
 git clone https://github.com/Ratthabhumi/OCR_Center.git && cd OCR_Center
@@ -167,17 +98,23 @@ cp .env.pilot.example .env      # then set the password and keys in it
 docker compose up -d --build
 ```
 
-The [operator guide](docs/operations.md) covers the settings, backups and troubleshooting.
+Open <http://localhost:8000>. The build downloads the models, about 260 MB. Tesseract takes over any page
+OpenThai cannot read. The [operator guide](docs/operations.md) covers settings, updates, backups and
+troubleshooting.
 
-**Quick look, with Tesseract only.** With Docker, download `docker-compose.yml` from the
+### Quick look: Tesseract only
+
+Download `docker-compose.yml` from the
 [releases page](https://github.com/Ratthabhumi/OCR_Center/releases) into an empty folder and run
-`docker compose up -d`. [docs/install.md](docs/install.md) covers settings, upgrades and
-removal.
+`docker compose up -d`. The released image does not contain OpenThai or the formula models.
+[docs/install.md](docs/install.md) has the details.
 
-Open <http://localhost:8000>. Documents are kept in Docker volumes, so they survive
-`docker compose down` and `up`.
+Both installs keep documents in Docker volumes, so they survive `docker compose down` and `up`.
 
-Without Docker, on Ubuntu or Debian with PostgreSQL already running:
+<details>
+<summary>Run from source, without Docker</summary>
+
+On Ubuntu or Debian with PostgreSQL already running. This also reads with Tesseract.
 
 ```bash
 sudo apt-get install tesseract-ocr tesseract-ocr-tha tesseract-ocr-eng
@@ -187,9 +124,11 @@ export OCR_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ocr_center
 ocr-center --port 8000
 ```
 
-All settings are listed in [docs/configuration.md](docs/configuration.md).
+</details>
 
-## REST API examples
+## Use it from code
+
+### REST API
 
 ```bash
 # Upload. Returns 202 with the document id; OCR runs in the background.
@@ -216,84 +155,127 @@ If API keys are set, add `-H "Authorization: Bearer <key>"`. All endpoints are
 listed in [docs/api.md](docs/api.md), and the running app has interactive docs at
 `/docs`.
 
-### Processing a folder
+`/result` has the OCR text and the corrected text of each page, with a position and confidence for
+each OCR line. `/result.md` and `/result.txt` always return the OCR text. If API keys are set, add
+`-H "Authorization: Bearer <key>"`. Every endpoint is in [docs/api.md](docs/api.md), and the running
+app has interactive docs at `/docs`.
 
-```bash
-python scripts/ocr_intake.py /path/to/images --out /path/to/output
-```
-
-The script uses the REST API and never connects to PostgreSQL. It does not write to
-the source folder. Exact duplicates are processed once, and files it cannot read
-are listed in the manifest as skipped. The output contains the extracted text, so
-keep it out of Git if the images are private.
-
-## MCP setup
-
-AI assistants that support MCP can use the same documents through seven tools:
-`document_upload`, `document_status`, `document_get`, `document_ocr`,
-`document_search`, `document_list` and `document_delete`.
+### AI assistants (MCP)
 
 ```bash
 # Claude Code, with the service running
 claude mcp add --transport http ocr-center http://localhost:8000/mcp
 ```
 
-It also runs over stdio. [docs/mcp.md](docs/mcp.md) has the setup for both.
-`document_ocr` returns the OCR text and, in `final_text`, the text with corrections.
+The seven tools are `document_upload`, `document_status`, `document_get`, `document_ocr`,
+`document_search`, `document_list` and `document_delete`. They use the same documents as the web UI
+and the REST API. [docs/mcp.md](docs/mcp.md) also covers stdio and other clients.
 
-## Testing
+### A folder of files
 
 ```bash
-pytest -q                      # 74 tests, using real PostgreSQL and Tesseract
+python scripts/ocr_intake.py /path/to/images --out /path/to/output
+```
+
+The script goes through the REST API and does not write to the source folder. Exact duplicates are
+processed once, and files it cannot read are listed as skipped. The output contains the extracted
+text, so keep it out of Git if the images are private.
+
+## How it works
+
+<p align="center"><img src="docs/assets/architecture.svg" alt="OCR_Center architecture diagram" width="860"></p>
+
+One Python process runs the web UI, REST API, MCP endpoint and OCR worker. PostgreSQL holds the
+results and the job queue. After a crash, interrupted jobs are queued again at startup.
+
+1. The upload is stored unchanged with its SHA-256.
+2. If a PDF page has a usable text layer, that text is used without OCR. Thai text layers are
+   sometimes corrupted, so each page is checked, and a bad one goes to OCR with a warning.
+3. Other pages go to the selected engine. OpenThai gets the page as it is. For Tesseract, small pages
+   are upscaled and noisy ones denoised first.
+4. Every page records which engine read it.
+
+<details>
+<summary>How Tesseract picks a language and retries</summary>
+
+In `auto` mode, OCR runs as `tha+eng` first. If at least 5% of the Thai and Latin letters are Thai,
+that result is kept. If not, the page is also read as `eng`, and the English result wins unless its
+mean confidence is more than 2 points lower.
+
+A page with no text, or mean confidence below 50, gets one retry at 2x size if the image is narrower
+than 3000 pixels. The retry replaces the first result if it finds more lines or scores more than 5
+points higher.
+
+</details>
+
+| Part | Choice | Reason |
+|---|---|---|
+| OCR | OpenThai OCR Text, with Tesseract 5 as the fallback | Fewest errors on my images at about the same speed as Tesseract, without a GPU |
+| API | Python 3.11+, FastAPI | Generates the OpenAPI docs from the code |
+| Database | PostgreSQL 16 | Also runs the job queue, so there is no Redis or Celery |
+| Search | `pg_trgm` on text with spaces removed | Thai has no spaces between words, so word-based search does not work well |
+| PDF | pypdfium2, pikepdf, img2pdf | pypdfium2 reads and renders pages; the other two build the searchable PDF |
+| Web UI | Plain JavaScript modules and one style sheet | No build step and no packages to update |
+| Files | Local disk | Enough for one machine |
+
+Without settings, the app reads with Tesseract, which needs no extra model. The engine sits behind a
+small adapter in [`ocr_center/engines/`](ocr_center/engines/__init__.py).
+[docs/architecture.md](docs/architecture.md) covers the data model and trade-offs.
+
+## What it does not do
+
+- **Charts:** you get the printed words and axis numbers, not the values of lines or bars. Small or
+  vertical labels are often wrong.
+- **Tables:** they come out as lines of text. OpenThai reads row by row, so wrapped cells get mixed.
+- **Fields:** it does not pick out an invoice number, date or total.
+- **Handwriting** is not supported.
+- **Photos:** there is no deskew, perspective correction or cropping. Tesseract struggles with small
+  text, dark or busy screenshots, and angled photos.
+- **Corrections** apply to a whole page, not to single lines.
+- **Formulas in the live demo** are not read reliably, because the free host has too little memory for the
+  models. PDF pages with their own text layer skip formula reading too.
+- **ChatGPT connectors** need a public HTTPS endpoint with OAuth, which I have not built.
+
+## Security
+
+**Run a normal install on your own machine or a private network only.** With no API keys set there is
+no authentication, so Docker Compose binds to `127.0.0.1`.
+
+- Each API key belongs to one tenant. Asking for another tenant's document returns 404, and tests
+  cover this over REST and MCP.
+- Uploads have size and page limits. REST and MCP share one rate limit per tenant, kept in memory.
+- HTTPS setup, user accounts, key rotation, monitoring and malware scanning are not in place.
+- Backups run only when you start or schedule them, and they are not encrypted.
+
+The demo mode is the one setup I made for public access, and [docs/demo.md](docs/demo.md) lists what it
+does not protect against. [SECURITY.md](SECURITY.md) has the full list and explains how to report a problem.
+
+## Tests
+
+```bash
+pytest -q                      # 76 tests with real PostgreSQL and Tesseract; 3 need the OCR models
 python scripts/verify_e2e.py   # 24 checks against a running service
 python scripts/check_ui.py http://localhost:8000   # the web UI in a real browser (pip install -e '.[ui]')
 ```
 
-GitHub Actions runs both on every push. It also builds the Docker Compose setup,
-processes a file, and checks that the result and a correction are still there after a
-restart, after a backup and restore, and after an upgrade from 0.1.0, with two tenants. Then it runs the demo mode with 0.1 CPU and 512 MB, the size of Render's free plan.
+GitHub Actions runs these on every push. It also builds the Docker setups with Tesseract and with
+OpenThai, tests a restart, a backup and restore, and an upgrade from 0.1.0, and runs the demo with
+0.1 CPU and 512 MB.
 
-The 24 checks cover Thai and English extraction, a 40-page scanned PDF (174 MB peak
-server memory), recovery after a crash, MCP over HTTP and stdio, and tenant isolation. A
-recorded run is in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+The tests use synthetic documents. They show that the software works, not how accurate it is on real
+ones. [docs/VERIFICATION.md](docs/VERIFICATION.md) has a recorded run.
 
-These tests use synthetic documents from `scripts/make_samples.py`. They show that
-the software works. They do not show how accurate it is on real documents.
+## Documentation
 
-## Known limitations and security
-
-- Accuracy on real images is measured on 30 screenshots and 30 slide photos, with reference
-  text that an AI assistant checked line by line and I checked only quickly. I have no figures for paper scans, invoices or forms.
-- Formulas are read as LaTeX only with `OCR_FORMULAS=true`, which the local pilot settings turn on. In a small test 23 of 24
-  were right, but single symbols inside a sentence are often missed. The live demo and Tesseract do not read formulas reliably.
-- From a chart you get the printed words and axis numbers, not the values of its lines or bars.
-- OpenThai reads a table row by row, so wrapped cells get mixed. Tesseract struggles with small text,
-  busy or dark screenshots, and angled photos.
-- It does not pick out fields such as invoice number, vendor, date or total. The JSON
-  describes where text is on the page, not what it means.
-- Tables come out as lines of text. There is no table extraction.
-- There is no deskew, perspective correction or screen cropping.
-- Handwriting is not supported.
-- Corrections apply to a whole page of text, not to single lines.
-- Folder processing finds exact duplicates only, not similar images.
-- ChatGPT connectors need a public HTTPS endpoint with OAuth, which I have not built.
-
-**Run a normal install on your own machine or a private network only.** The demo mode is
-the one setup I made for public access. It deletes uploads and results after 15 minutes, and
-[docs/demo.md](docs/demo.md) lists its limits and what it does not protect against.
-
-- Each API key maps to a tenant. Document queries and file paths are scoped to that
-  tenant, and asking for another tenant's document returns 404. Tests cover this over
-  REST and MCP.
-- With no API keys set, there is no authentication. Docker Compose binds to
-  `127.0.0.1` for that reason.
-- Uploads have size and page limits, and original files are never modified.
-- REST and MCP share one rate limit per tenant. It is kept in memory, so it is not shared
-  between processes.
-
-HTTPS setup, user accounts, key rotation, monitoring and malware scanning are not in
-place. Backups run only when the operator starts or schedules them, and are not encrypted. [SECURITY.md](SECURITY.md) has the full list and explains
-how to report a problem.
+| | |
+|---|---|
+| [Operator guide](docs/operations.md) | Install, update, back up and restore |
+| [Installation](docs/install.md) and [settings](docs/configuration.md) | Other ways to install, and every setting |
+| [REST API](docs/api.md) and [MCP](docs/mcp.md) | Endpoints and tools |
+| [Architecture](docs/architecture.md) | Data model and trade-offs |
+| [Benchmark](docs/benchmark.md) | Method, results and limits |
+| [Live demo](docs/demo.md) | How the demo is limited |
+| [Changelog](CHANGELOG.md) and [contributing](CONTRIBUTING.md) | Changes, and branch naming rules |
 
 ## Project ownership and credits
 
@@ -306,7 +288,7 @@ I built this with AI assistance. Claude (Anthropic) wrote much of the code under
 direction, which is why it appears in the commit history.
 
 It depends on Tesseract, PDFium, pikepdf, img2pdf, FastAPI, the MCP Python SDK, psycopg and
-PostgreSQL. Changes are listed in [CHANGELOG.md](CHANGELOG.md), and the branch naming rules are
+PostgreSQL. The optional models are OpenThai OCR Text, PP-DocLayoutV3 and Pix2Text MFR. Changes are listed in [CHANGELOG.md](CHANGELOG.md), and the branch naming rules are
 in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Copyright © 2026 Ratthabhumi Peansukmanee. All rights reserved. You can install
