@@ -13,6 +13,6 @@ def build_service(settings: Settings) -> DocumentService:
     if settings.engine != "tesseract":
         engine = get_engine(settings.engine, model_dir=settings.openthai_dir, fallback=engine,
                             threads=1 if settings.openthai_low_memory else 4, low_memory=settings.openthai_low_memory,
-                            formulas_dir=settings.formulas_dir if settings.formulas else None)
+                            formulas_dir=settings.formulas_dir if settings.formulas else None, second_read=settings.second_read)
     storage = LocalStorage(settings.data_dir / "files")
     return DocumentService(pool, storage, settings, engine)

@@ -195,7 +195,8 @@ def main() -> int:
         go(f"#/doc/{pdf}?page=2")
         page.get_by_role("button", name="Go back to OCR text").click()
         page.get_by_role("dialog").get_by_role("button", name="Go back to OCR text").click()
-        expect(page.locator("#docState")).to_have_text("Read, not checked")
+        expect(page.locator("#docState")).to_have_text(
+            "To check" if call(f"/api/documents/{pdf}")["warnings"] else "Read, not checked")  # a second read leaves a warning of its own
         check("Going back to the OCR text clears the flag", True)
 
         # ---- line matching must never invent a position

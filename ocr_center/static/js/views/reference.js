@@ -15,6 +15,7 @@ export function accuracy() {
     h("p", { class: "lead" }, L("OCR makes mistakes, and some of them look perfectly normal. Compare names, dates, ID numbers and amounts with the original before you use them.", "OCR อ่านผิดได้ และบางครั้งที่ผิดก็ดูปกติ ควรเทียบชื่อ วันที่ เลขประจำตัว และจำนวนเงินกับต้นฉบับก่อนนำไปใช้")),
     h("p", {}, L(`This server reads with ${label(engine)}.`, `เซิร์ฟเวอร์นี้อ่านด้วย ${label(engine)}`), " ",
       fallback && L(`A page it cannot read goes to ${label(fallback)}, and that page gets a warning.`, `หน้าที่อ่านไม่ได้จะส่งให้ ${label(fallback)} อ่านแทน และหน้านั้นจะมีคำเตือน`),
+      server.info.second_read && [" ", L(`${engineName(fallback.name)} also reads every other page and adds numbers and English words that were left out, with a warning. It cannot catch everything.`, `${engineName(fallback.name)} อ่านหน้าอื่นซ้ำด้วย แล้วเติมตัวเลขและคำอังกฤษที่ตกหล่นพร้อมคำเตือน แต่จับได้ไม่ครบทุกจุด`)],
       demo && using === "tesseract" && L("A local install can use OpenThai, which did better in the test below.", "ถ้าติดตั้งเอง เลือกใช้ OpenThai ได้ ซึ่งทำได้ดีกว่าในการทดสอบด้านล่าง")),
     h("h2", {}, L("What each word means here", "คำที่ใช้ในระบบนี้หมายถึงอะไร")),
     h("dl", { class: "terms" }, [

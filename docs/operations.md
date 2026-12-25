@@ -22,6 +22,7 @@ Edit `.env` before the first start.
 |---|---|
 | `OCR_DB_PASSWORD` | Choose one now, letters and digits only. PostgreSQL stores it in its volume, so changing this line later is not enough. Empty means the built-in password, which is public in `docker-compose.yml`. Leave it empty only for an install that was started without one |
 | `OCR_API_KEYS` | One `key:team` pair per team, separated by commas. Make a key with `openssl rand -hex 32`. Needed as soon as anyone else can reach the service |
+| `OCR_SECOND_READ` | Tesseract reads each page too and fills in numbers and English words OpenThai left out. Remove the line to leave it out |
 | `OCR_FORMULAS`, `WITH_FORMULAS` | Read formulas as LaTeX. Pages take several seconds longer and need about 1 GB more memory. Remove both lines to leave it out |
 | `OCR_ENGINE`, `WITH_OPENTHAI`, `OCR_VERSION` | Leave them as they are. OpenThai reads, and Tesseract takes a page OpenThai cannot read ([why](benchmark.md#recommendation)) |
 
@@ -130,6 +131,7 @@ you want OpenThai to read.
 | "the service stopped every time it read this document" | It probably needs more memory than the machine has. Try a smaller image |
 | Much text is missing | Details shows which engine read each page. If it was Tesseract, switch to OpenThai (section 6), then **Read again**. The earlier text is kept |
 | "OpenThai found no text" or "failed" on a page | Tesseract read that page instead. Compare it with the original |
+| "OpenThai left out 2, added from Tesseract" | Compare the listed numbers and words with the original. They were added in the place where Tesseract saw them |
 | The log says "no OpenThai model" and the app restarts | The image was built without it. Set the three lines in section 6 and run `docker compose up -d --build` |
 | Disk full | Delete documents you do not need, and move old backups away |
 

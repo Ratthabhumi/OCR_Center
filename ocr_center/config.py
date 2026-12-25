@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     formulas: bool = False
     formulas_dir: str = "/opt/formulas"
 
+    # Tesseract reads every page too and fills in numbers and words OpenThai left out. Only with "openthai".
+    second_read: bool = False
+
     # Tesseract tessdata dir override (None = system default)
     tessdata_dir: str | None = None
 
@@ -66,6 +69,8 @@ class Settings(BaseSettings):
     def _demo_limits(self) -> "Settings":
         if self.formulas and self.engine != "openthai":
             raise ValueError("OCR_FORMULAS needs OCR_ENGINE=openthai")
+        if self.second_read and self.engine != "openthai":
+            raise ValueError("OCR_SECOND_READ needs OCR_ENGINE=openthai")
         if self.demo_mode:
             if self.api_keys.strip():
                 raise ValueError("OCR_DEMO_MODE and OCR_API_KEYS cannot be used together")

@@ -15,6 +15,9 @@ services:
         value: "1"
       - key: OCR_ENGINE
         value: openthai
+      # Tesseract fills in numbers and words OpenThai left out.
+      - key: OCR_SECOND_READ
+        value: "true"
       # Without these three, one photo is enough to run out of 512 MB (docs/demo.md).
       - key: OCR_OPENTHAI_LOW_MEMORY
         value: "true"
