@@ -8,6 +8,7 @@ throwaway files, not for real documents.
 **The demo on Render reads with OpenThai, and Tesseract takes a page it cannot read**, like the local pilot.
 [`render.yaml`](../render.yaml) turns on a low-memory mode, because the normal one does not fit in 512 MB.
 On my 60 [benchmark](benchmark.md) pages the low-memory mode made no more errors than the normal one.
+The demo does not read formulas; the local pilot does.
 
 ## What changes
 

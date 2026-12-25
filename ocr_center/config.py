@@ -55,11 +55,17 @@ class Settings(BaseSettings):
     openthai_dir: str = "/opt/openthai"
     openthai_low_memory: bool = False  # for a host with 512 MB, such as the public demo
 
+    # Formulas as LaTeX, and chart labels apart from the text. Only with "openthai"; needs about 1 GB more memory.
+    formulas: bool = False
+    formulas_dir: str = "/opt/formulas"
+
     # Tesseract tessdata dir override (None = system default)
     tessdata_dir: str | None = None
 
     @model_validator(mode="after")
     def _demo_limits(self) -> "Settings":
+        if self.formulas and self.engine != "openthai":
+            raise ValueError("OCR_FORMULAS needs OCR_ENGINE=openthai")
         if self.demo_mode:
             if self.api_keys.strip():
                 raise ValueError("OCR_DEMO_MODE and OCR_API_KEYS cannot be used together")

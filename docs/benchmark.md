@@ -56,6 +56,31 @@ At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen bef
 
 ## Formulas and charts
 
+**Update, 25 December 2026: the local pilot now reads formulas** with two extra models, PP-DocLayoutV3 and Pix2Text MFR 1.5
+(`OCR_FORMULAS=true`). I ran all 60 pages again with the product's own pipeline.
+
+| | Without | With formula reading |
+|---|---|---|
+| Line CER of ordinary text, A / B | 9.4% / 4.7% | 9.3% / 4.4% |
+| Formulas returned in A | – | 0 |
+| Formulas returned in B, compared with the images by an AI assistant | – | 24 on 9 pages, 23 right |
+| Peak memory, Windows | about 1.1 GB | about 1.9 GB |
+
+- The wrong one reads r as Γ. Three of the right ones are cut short: a "ν <" or the word after a semicolon is not in the formula. The Black–Scholes formulas and the CAPM equation came out right.
+- **Missed:** single symbols inside a sentence (a Θ at the end of a line), S_T in small print, and equations made of words. There is no
+  count of these, so 23 of 24 is not a detection rate.
+- The settings were chosen on these same pages. Expect a somewhat lower result on new ones.
+- **Time varies with what else the PC does.** The median was 2 to 6 seconds for a page of A and 4 to 11 for a page of B. In Docker,
+  five slides with formulas or charts took 6 to 18 seconds each.
+- **Charts:** the printed words and axis numbers are read from an enlarged copy and kept apart from the text. Small or
+  vertical labels are still often wrong, and no values are read from lines or bars.
+- A PDF page with its own text layer does not go through this.
+- The public demo leaves it off: it has 512 MB of memory and a tenth of a CPU.
+
+I also tried PP-FormulaNet_plus-L on seven slides. It took about 5 to 10 times as long and made more mistakes on them.
+
+What follows is the finding from before this change.
+
 On 16 of the 60 pages the owner noted that formulas, equations, symbols or charts are not covered or not read correctly. I compared the stored OpenThai output with the image on two of them: a simple formula such as max(S_T − K, 0) came out nearly right, the Black–Scholes formulas came out garbled with parts missing, and numbers on chart axes were mixed up. This was not measured, because the reference leaves these parts out. Reading them well would need a model made for formulas.
 
 ## Recommendation
@@ -68,6 +93,8 @@ On 16 of the 60 pages the owner noted that formulas, equations, symbols or chart
 |---|---|
 | Tesseract | Apache-2.0 |
 | OpenThai 2.2 OCR Text | Apache-2.0 |
+| PP-DocLayoutV3 | Apache-2.0 |
+| Pix2Text MFR 1.5 | MIT |
 | Typhoon OCR V2 | Apache-2.0, plus the OpenTyphoon terms, which I have not reviewed |
 
 ## Method

@@ -22,6 +22,7 @@ Edit `.env` before the first start.
 |---|---|
 | `OCR_DB_PASSWORD` | Choose one now, letters and digits only. PostgreSQL stores it in its volume, so changing this line later is not enough. Empty means the built-in password, which is public in `docker-compose.yml`. Leave it empty only for an install that was started without one |
 | `OCR_API_KEYS` | One `key:team` pair per team, separated by commas. Make a key with `openssl rand -hex 32`. Needed as soon as anyone else can reach the service |
+| `OCR_FORMULAS`, `WITH_FORMULAS` | Read formulas as LaTeX. Pages take several seconds longer and need about 1 GB more memory. Remove both lines to leave it out |
 | `OCR_ENGINE`, `WITH_OPENTHAI`, `OCR_VERSION` | Leave them as they are. OpenThai reads, and Tesseract takes a page OpenThai cannot read ([why](benchmark.md#recommendation)) |
 
 People in one team see the same documents. Teams never see each other's. A key does not say which
@@ -106,6 +107,8 @@ password and keys, and run the update:
 ```
 OCR_ENGINE=openthai
 WITH_OPENTHAI=1
+OCR_FORMULAS=true
+WITH_FORMULAS=1
 OCR_VERSION=pilot
 ```
 

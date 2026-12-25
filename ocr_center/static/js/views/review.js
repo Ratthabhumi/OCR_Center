@@ -3,6 +3,7 @@ import { h, L, api, getJson, sendJson, fmtNum, looseRegExp, serverText } from ".
 import { button, confirmDialog, engineName, icon, link, notify, pageWarning } from "../ui.js";
 import { createViewer, isLow, lineCrop } from "../viewer.js";
 import { toRows, fromRows } from "../lines.js";
+import { formulasIn, math } from "../math.js";
 import { LABELS } from "./document.js";
 
 export function reviewPane({ doc, result, source, query, startPage, base, onsaved, readAgain }) {
@@ -117,13 +118,18 @@ export function reviewPane({ doc, result, source, query, startPage, base, onsave
         if (step && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); let j = i + step; while (rows[j]?.blank) j += step; focusRow(j); }
       } });
     r.input.value = r.text;
-    const was = h("p", { class: "was" }), li = h("li", { class: "line" + (line && isLow(line) ? " low" : "") + (rows[i - 1]?.blank ? " para" : "") },
+    const was = h("p", { class: "was" }), drawn = h("div", { class: "formulas" }), li = h("li", { class: "line" + (line && isLow(line) ? " low" : "") + (rows[i - 1]?.blank ? " para" : "") },
       h("span", { class: "score", title: line?.confidence != null ? L("Engine score, 0 to 100", "คะแนนจากตัวอ่าน 0 ถึง 100") : line ? null : L("Typed by a person. No position in the original.", "คนพิมพ์เอง ไม่มีตำแหน่งในต้นฉบับ"), "aria-hidden": "true" }, line?.confidence != null ? Math.floor(line.confidence) : line ? "" : icon("plus")),
-      h("div", { class: "line-main" }, r.input, was));
+      h("div", { class: "line-main" }, r.input, drawn, was));
     r.li = li;
     const mark = () => {
       const changed = line && r.text !== line.text;
       li.classList.toggle("changed", !line || changed);
+      const found = formulasIn(r.text).join("\n");
+      if (drawn.dataset.source !== found) { // the formula as it looks, to compare with the original
+        drawn.dataset.source = found;
+        drawn.replaceChildren(...formulasIn(r.text).map(f => math(f) || h("span", { class: "muted small" }, L("This formula cannot be drawn here. Check its LaTeX.", "แสดงรูปสูตรนี้ไม่ได้ ตรวจจากโค้ด LaTeX"))));
+      }
       was.replaceChildren(...(changed ? [h("span", {}, L("OCR read: ", "OCR อ่านได้: "), h("span", { class: "doc-text" }, line.text)), button(L("Use this", "ใช้ข้อความนี้"), () => { r.input.value = r.text = line.text; grow(r.input); mark(); drawFooter(); r.input.focus(); }, { kind: "quiet", icon: "undo" })] : []));
     };
     mark();

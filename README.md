@@ -16,8 +16,8 @@
 </p>
 
 OCR_Center reads the text in screenshots, photographed slides, chat and social media
-images, charts, infographics, and scanned or digital PDFs. It returns the text only: it does not
-interpret charts or rebuild tables. People can check that text against the original and correct it. It has a web UI, a REST API and MCP tools.
+images, charts, infographics, and scanned or digital PDFs. It returns the text, and in the local pilot
+setup formulas as LaTeX. It does not interpret charts or rebuild tables. People can check that text against the original and correct it. It has a web UI, a REST API and MCP tools.
 
 **[Try the live demo](https://ocr-center-demo.onrender.com)** ·
 **[Download the latest release](https://github.com/Ratthabhumi/OCR_Center/releases)** ·
@@ -153,7 +153,7 @@ Which engine runs where:
 
 | Setup | Engine |
 |---|---|
-| Local pilot, from a clone with [`.env.pilot.example`](.env.pilot.example) | OpenThai, with Tesseract as the fallback for each page |
+| Local pilot, from a clone with [`.env.pilot.example`](.env.pilot.example) | OpenThai with formula reading, and Tesseract as the fallback for each page |
 | Released image without settings, or running from source | Tesseract. The released image does not contain the OpenThai model |
 | Live demo | OpenThai in low-memory mode, with Tesseract as the fallback |
 
@@ -264,7 +264,9 @@ the software works. They do not show how accurate it is on real documents.
 
 - Accuracy on real images is measured on 30 screenshots and 30 slide photos, with reference
   text that an AI assistant checked line by line and I checked only quickly. I have no figures for paper scans, invoices or forms.
-- Formulas, equations and charts are not read reliably by either engine.
+- Formulas are read as LaTeX only with `OCR_FORMULAS=true`, which the local pilot settings turn on. In a small test 23 of 24
+  were right, but single symbols inside a sentence are often missed. The live demo and Tesseract do not read formulas reliably.
+- From a chart you get the printed words and axis numbers, not the values of its lines or bars.
 - OpenThai reads a table row by row, so wrapped cells get mixed. Tesseract struggles with small text,
   busy or dark screenshots, and angled photos.
 - It does not pick out fields such as invoice number, vendor, date or total. The JSON

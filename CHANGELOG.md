@@ -12,11 +12,14 @@ Release notes are in [docs/releases](docs/releases).
   names its engine.
 
 - `OCR_OPENTHAI_LOW_MEMORY`: OpenThai within 512 MB.
+- `OCR_FORMULAS`: formulas as LaTeX, drawn on the review screen, and chart labels in blocks of their own. On in the
+  local pilot settings, off in the public demo.
+- JSON result: blocks have a `type` (`text` or `chart`), and a line with formulas lists them in `formulas`.
 
 ### Changed
 - OpenThai is the recommended engine for a local pilot, and the public demo uses it in low-memory mode. The app
   without settings still uses Tesseract.
-- The accuracy screen and the docs say that formulas and charts are not read reliably, and who checked the reference
+- The accuracy screen and the docs say what is and is not read from formulas and charts, and who checked the reference
   text. The benchmark numbers are new: an AI assistant compared the reference text with the images line by line.
 
 ### Fixed
