@@ -30,7 +30,10 @@ export function accuracy() {
     h("h2", {}, L("What it does not do well", "สิ่งที่ยังทำได้ไม่ดี")),
     h("ul", { class: "plain" }, [
       L("Real invoices, forms and paper scans have not been measured.", "ยังไม่เคยวัดกับใบแจ้งหนี้ แบบฟอร์ม และเอกสารสแกนจริง"),
-      L("Formulas, equations and charts are not read reliably. Symbols, small raised or lowered characters and numbers on an axis come out wrong or go missing.", "ยังอ่านสูตร สมการ และกราฟได้ไม่ดี สัญลักษณ์ ตัวยก ตัวห้อย และตัวเลขบนแกนกราฟอาจผิดหรือหายไป"),
+      ...(engine.version.includes("formulas") ? [
+        L("Formulas come out as LaTeX. Most were right in a small test on slide photos, but a symbol can be wrong, and single symbols inside a sentence are often missed. Compare them with the original.", "สูตรออกมาเป็น LaTeX ในการทดสอบเล็กกับภาพถ่ายสไลด์ ส่วนใหญ่อ่านถูก แต่บางสัญลักษณ์อาจผิด และสัญลักษณ์เดี่ยวในประโยคมักอ่านไม่เจอ ควรเทียบกับต้นฉบับ"),
+        L("From a chart you get the printed words and axis numbers, not the values of its lines or bars.", "กราฟได้เฉพาะคำและตัวเลขแกนที่พิมพ์ไว้ ไม่ได้ค่าของเส้นหรือแท่งกราฟ"),
+      ] : [L("Formulas, equations and charts are not read reliably here. Symbols, small raised or lowered characters and numbers on an axis come out wrong or go missing. A local install can turn on formula reading.", "ที่นี่ยังอ่านสูตร สมการ และกราฟได้ไม่ดี สัญลักษณ์ ตัวยก ตัวห้อย และตัวเลขบนแกนกราฟอาจผิดหรือหายไป ถ้าติดตั้งเอง เปิดการอ่านสูตรได้")]),
       L("Tables come out as lines of text, without rows and columns.", "ตารางออกมาเป็นบรรทัดข้อความ ไม่มีแถวและคอลัมน์"),
       L("There are no named fields such as invoice number or total. You get text, lines and positions.", "ยังไม่ดึงข้อมูลเป็นช่อง เช่น เลขที่ใบแจ้งหนี้หรือยอดรวม ได้เป็นข้อความ บรรทัด และตำแหน่ง"),
       L("With Tesseract, a photo of a slide can look finished and still miss about half of its text.", "เมื่อใช้ Tesseract ภาพถ่ายสไลด์อาจดูเหมือนอ่านครบ แต่ขาดไปราวครึ่งหนึ่ง"),

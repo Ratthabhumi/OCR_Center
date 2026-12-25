@@ -323,9 +323,11 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
 def _page_dict(page_no: int, source: str, steps: list[str], ocr: PageOCR, warnings: list[str], lang: str = "", why: str = "") -> dict:
     blocks = [
         {
+            "type": b.kind,
             "bbox": list(b.bbox) if source == "ocr" else None,
             "lines": [
-                {"text": ln.text.replace("\x00", ""), "confidence": ln.confidence, "bbox": list(ln.bbox) if source == "ocr" else None}
+                {"text": ln.text.replace("\x00", ""), "confidence": ln.confidence, "bbox": list(ln.bbox) if source == "ocr" else None,
+                 **({"formulas": ln.formulas} if ln.formulas else {})}
                 for ln in b.lines
             ],
         }

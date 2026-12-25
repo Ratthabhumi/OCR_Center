@@ -12,7 +12,7 @@
 | Service layer | `ocr_center/service.py` | All business logic. Every method takes a tenant and every query filters on it |
 | Worker | `ocr_center/worker.py` | Claims queued documents with `FOR UPDATE SKIP LOCKED`, runs the pipeline, records results or errors |
 | Pipeline | `ocr_center/pipeline.py` | Per page: text-layer check, render, preprocess, OCR, build text / Markdown / JSON |
-| Engines | `ocr_center/engines/` | `OCREngine` interface with two implementations, `tesseract.py` and `openthai.py` |
+| Engines | `ocr_center/engines/` | `OCREngine` interface with two implementations, `tesseract.py` and `openthai.py`. `formulas.py` finds formulas and charts for OpenThai and reads the formulas |
 | Searchable PDF | `ocr_center/searchable.py` | Puts the stored text, corrections applied, behind the original pages |
 | Storage | `ocr_center/storage.py` | `Storage` protocol; local filesystem implementation under `OCR_DATA_DIR/files/<tenant>/<id>/` |
 | MCP | `ocr_center/mcp_server.py` | Seven tools that wrap the service layer; Streamable HTTP and stdio entry point |
@@ -73,6 +73,11 @@ moment, which left out corrections and ignored the selected engine.
 on real documents, so the engine is isolated behind `OCREngine`. The local pilot uses OpenThai OCR Text, which falls back to
 Tesseract page by page. Without settings the app uses Tesseract, because that needs no model. Each page of a
 result names the engine that read it, and the document names all of them.
+
+**Formulas are read first, then hidden.** With `OCR_FORMULAS`, one model finds formulas and charts and another writes
+each formula as LaTeX. The formula is painted over before OpenThai reads the page, so it does not come out twice, and is
+then put back into its line. A reading that is incomplete, unsure or plain words is dropped, and OpenThai reads that
+spot. Words inside a chart become a block of type `chart`, with the numbers of each axis on a line of their own.
 
 ## Deployment
 

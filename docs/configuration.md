@@ -11,6 +11,8 @@ Settings are environment variables, or lines in a `.env` file.
 | `OCR_ENGINE` | `tesseract` | `tesseract`, or `openthai` with Tesseract as the fallback for each page. The app does not start if the OpenThai model is missing |
 | `OCR_OPENTHAI_DIR` | `/opt/openthai` | Folder with the OpenThai model |
 | `OCR_OPENTHAI_LOW_MEMORY` | `false` | For a host with 512 MB: runs OpenThai on ONNX Runtime with one thread and shrinks pages above 6 megapixels. On Linux also set `MALLOC_ARENA_MAX=2` and `MALLOC_TRIM_THRESHOLD_=100000`, or freed memory is not returned |
+| `OCR_FORMULAS` | `false` | Reads formulas as LaTeX and keeps chart labels apart from the text. Needs `OCR_ENGINE=openthai` and the formula models; the app does not start without them |
+| `OCR_FORMULAS_DIR` | `/opt/formulas` | Folder with the formula models |
 | `OCR_WORKERS` | `1` | OCR worker threads |
 | `OCR_MAX_UPLOAD_MB` | `50` | Upload size limit |
 | `OCR_MAX_PAGES` | `300` | Page limit per document |
@@ -27,7 +29,7 @@ Settings are environment variables, or lines in a `.env` file.
 
 | Setup | Engine | Why |
 |---|---|---|
-| Local pilot: [`.env.pilot.example`](../.env.pilot.example) | OpenThai, then Tesseract for a page it cannot read | Fewer errors on photos and screenshots in [my benchmark](benchmark.md) |
+| Local pilot: [`.env.pilot.example`](../.env.pilot.example) | OpenThai with formula reading, then Tesseract for a page it cannot read | Fewer errors on photos and screenshots in [my benchmark](benchmark.md) |
 | No settings: released image or source | Tesseract | Works without a model download |
 | Public demo: [`render.yaml`](../render.yaml) | OpenThai in low-memory mode, then Tesseract | Fits the free plan, see [demo.md](demo.md) |
 

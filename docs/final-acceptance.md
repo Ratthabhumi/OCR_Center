@@ -18,7 +18,7 @@ OCR_Center turns Thai and English documents into text that can be checked, corre
 
 | Setup | Engine | If a page fails or comes back empty |
 |---|---|---|
-| Local pilot, [`.env.pilot.example`](../.env.pilot.example) | OpenThai OCR Text 2.2 | Tesseract 5 reads the page, with a warning on it |
+| Local pilot, [`.env.pilot.example`](../.env.pilot.example) | OpenThai OCR Text 2.2, with PP-DocLayoutV3 and Pix2Text MFR 1.5 for formulas | Tesseract 5 reads the page, with a warning on it |
 | Public demo, [`render.yaml`](../render.yaml) | OpenThai OCR Text 2.2, low-memory mode | Tesseract 5 reads the page, with a warning on it |
 | App without settings | Tesseract 5 | No second engine |
 
@@ -33,7 +33,7 @@ OCR_Center turns Thai and English documents into text that can be checked, corre
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| Tests | 74 passed, none skipped | `pytest` with PostgreSQL 16, Tesseract 5.3.0 and the real OpenThai model |
+| Tests | 82 passed, none skipped | `pytest` with PostgreSQL 16, Tesseract 5.3.0 and the real OpenThai and formula models |
 | End to end | Run, 24 of 24 | `verify_e2e.py`, Tesseract: REST, MCP over HTTP and stdio, a 40-page PDF, recovery after `kill -9` |
 | Engine and fallback recorded correctly | Automated | [`test_hardening.py`](../tests/test_hardening.py). The new tests fail on the code before this review |
 | Originals and OCR text unchanged by corrections | Automated and run | SHA-256 and text compared after correction, restart and restore |
@@ -43,7 +43,8 @@ OCR_Center turns Thai and English documents into text that can be checked, corre
 | Upgrade from 0.1.0 | Run | `check_upgrade.sh` to the pilot settings: upgraded in place, and a 0.1.0 backup restored |
 | Web page | Run with both engines | `check_ui.py`: 9 screens, 5 widths, Thai and English, axe rules for WCAG 2.2 AA. No screen reader or real phone was used |
 | Demo mode | Run locally | `check_demo.py`, including session isolation and limits |
-| Accuracy | Measured on 60 pages | [benchmark.md](benchmark.md): OpenThai 9.4% error on screenshots and 4.7% on slide photos. An AI assistant compared the reference text with the images line by line on 25 December. The owner looked through it quickly. Formulas and charts are not measured and not read reliably |
+| Accuracy | Measured on 60 pages | [benchmark.md](benchmark.md): OpenThai 9.4% error on screenshots and 4.7% on slide photos. An AI assistant compared the reference text with the images line by line on 25 December. The owner looked through it quickly. That excludes formulas and charts |
+| Formulas and charts | Small test on the same pages | 23 of the 24 formulas returned were right, compared with the images by an AI assistant; missed ones are not counted. Charts give their printed words and axis numbers, not values. Off in the demo ([details](benchmark.md#formulas-and-charts)) |
 | Security | Reviewed in the project, not independently | [security-audit.md](security-audit.md) |
 
 These results are from the PC, not from GitHub CI. CI runs on the pull request. The published 0.2.0 does not contain these changes.

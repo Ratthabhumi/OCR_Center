@@ -63,6 +63,9 @@ All errors share one shape:
 A completed document has a `review` field. `needs_review`: a page was flagged, or has an OCR warning
 that no person has checked. `verified`: a person checked every page. `unverified`: anything else.
 
+A block has a `type`: `text`, or `chart` for the words and axis numbers printed on a chart. With `OCR_FORMULAS`, a formula
+stands in the text as LaTeX between `$` signs, and its line lists it in `formulas`.
+
 `engine` and `engine_version` of a document name what really read it, not what is selected: `openthai + tesseract`
 when some pages went to the fallback, `pdf-text-layer` with no version when no page needed OCR. Results stored
 before this was added name the selected engine; their pages are right.

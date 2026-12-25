@@ -16,6 +16,11 @@ ARG WITH_OPENTHAI=0
 COPY scripts/fetch_openthai.py ./scripts/
 RUN if [ "$WITH_OPENTHAI" = 1 ]; then pip install --no-cache-dir '.[openthai]' && python scripts/fetch_openthai.py /opt/openthai; fi
 
+# Optional formula reader for OpenThai, about 250 MB: --build-arg WITH_FORMULAS=1
+ARG WITH_FORMULAS=0
+COPY scripts/fetch_formulas.py ./scripts/
+RUN if [ "$WITH_FORMULAS" = 1 ]; then python scripts/fetch_formulas.py /opt/formulas; fi
+
 RUN useradd --create-home --uid 10001 ocr && mkdir -p /data && chown ocr /data
 USER ocr
 ENV OCR_DATA_DIR=/data

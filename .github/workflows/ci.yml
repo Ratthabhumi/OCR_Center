@@ -122,6 +122,12 @@ jobs:
           assert page["engine"] == "openthai" and "ใบแจ้งหนี้" in page["text"] and "55,640.00" in page["text"], page["text"]
           print("ok", page["mean_confidence"])
           PY
+      - name: Formulas and chart axes with the real models
+        run: |
+          curl -fsS http://localhost:8000/health | grep '+formulas"'
+          docker compose cp tests/test_formulas.py app:/tmp/test_formulas.py
+          docker compose exec -T app sh -c 'python -m venv --system-site-packages /tmp/v && /tmp/v/bin/pip install -q pytest \
+            && OCR_OPENTHAI_DIR=/opt/openthai OCR_FORMULAS_DIR=/opt/formulas /tmp/v/bin/python -m pytest -q -rs /tmp/test_formulas.py'
       - name: Public demo with OpenThai at Render's free size (0.1 CPU, 512 MB)
         run: |
           docker compose exec -T db createdb -U ocr demo
