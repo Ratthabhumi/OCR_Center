@@ -12,11 +12,20 @@ from PIL import Image
 
 
 @dataclass
+class Word:
+    """A piece of a line with its own box: a word for Tesseract, whatever the detector found for OpenThai."""
+    text: str
+    confidence: float
+    bbox: tuple[int, int, int, int]
+
+
+@dataclass
 class Line:
     text: str
     confidence: float | None  # 0-100, None when the engine gives none
     bbox: tuple[int, int, int, int]  # x0, y0, x1, y1 in page pixels
     formulas: list[str] = field(default_factory=list)  # LaTeX in this line; in `text` each stands between $ signs
+    words: list[Word] = field(default_factory=list)  # not stored; lets a second engine see what this one left out
 
 
 @dataclass

@@ -145,6 +145,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             **({"commit": commit} if (commit := os.environ.get("RENDER_GIT_COMMIT")) else {}),  # set by Render, for the demo
             "database": "ok",
             "engine": {"name": service.engine.name, "version": service.engine.version()},
+            "second_read": getattr(service.engine, "second_read", False),
             **({"fallback_engine": {"name": fb.name, "version": fb.version()}} if (fb := getattr(service.engine, "fallback", None)) else {}),
             "languages": sorted(service._languages or []),
             "auth": "demo session" if guard else "disabled (development mode)" if settings.dev_mode else "api-key",

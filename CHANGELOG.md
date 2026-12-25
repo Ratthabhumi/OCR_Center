@@ -14,6 +14,8 @@ Release notes are in [docs/releases](docs/releases).
 - `OCR_OPENTHAI_LOW_MEMORY`: OpenThai within 512 MB.
 - `OCR_FORMULAS`: formulas as LaTeX, drawn on the review screen, and chart labels in blocks of their own. On in the
   local pilot settings, off in the public demo.
+- `OCR_SECOND_READ`: Tesseract also reads each page and fills in numbers and English words OpenThai left out, such as a
+  quantity of 1 in a table row, with a warning. On in the local pilot settings, off in the public demo.
 - JSON result: blocks have a `type` (`text` or `chart`), and a line with formulas lists them in `formulas`.
 
 ### Changed

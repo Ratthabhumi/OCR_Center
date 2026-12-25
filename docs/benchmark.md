@@ -54,6 +54,24 @@ At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen bef
 - **Typhoon OCR V2 2B: not run.** The 0.8B model already took about 6 to 8 minutes per page here, and the PC had 1 to 4 GB of free memory.
 - **OpenThai OCR Markdown: not run.** It needs a custom llama.cpp build, and this PC has no C++ compiler installed.
 
+## Both engines together
+
+On the synthetic sample invoice, OpenThai left out the quantities 1 and 2 in every version (clean, small, scanned, PDF),
+without a warning. Its detector does not see a single digit standing alone, and lower thresholds did not bring both back.
+Tesseract read them. With `OCR_SECOND_READ=true` it now fills such gaps:
+
+| | OpenThai alone | With the second read |
+|---|---|---|
+| Quantities on 5 invoice pages (one synthetic invoice) | 0 of 10 | 10 of 10 |
+| Line error, A | 9.4% | 9.3% |
+| Line error, B | 4.65% | 4.64% |
+
+It added 27 numbers and words on 11 of the 60 pages. Most were really on the page, a few were misread ("bolow") or stray.
+The gain in A is too small to count as an improvement, and the rules were chosen while looking at these same pages.
+Formula reading was off. The second read took 2.5 seconds a page on average, against 0.4 for OpenThai. It does not catch
+a number that both engines miss, a whole missing line, a missing Thai word, or a digit OpenThai read wrongly. Real
+invoices are still not measured.
+
 ## Formulas and charts
 
 **Update, 25 December 2026: the local pilot now reads formulas** with two extra models, PP-DocLayoutV3 and Pix2Text MFR 1.5

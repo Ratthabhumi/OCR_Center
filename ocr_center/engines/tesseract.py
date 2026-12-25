@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import Block, Line, PageOCR
+from . import Block, Line, PageOCR, Word
 
 # Tesseract's Thai model often emits SARA AM (U+0E33) decomposed as NIKHAHIT +
 # SARA AA, sometimes with a tone mark in between ("จํานวน" instead of "จำนวน").
@@ -107,7 +107,9 @@ def _parse_tsv(tsv: str, txt: str, width: int, height: int) -> PageOCR:
             raw = next(line_text).strip() if aligned else _join_words(words)
             text = normalize_thai(raw)
             conf = round(sum(confs) / len(confs), 1) if confs else None
-            block_lines.append(Line(text=text, confidence=conf, bbox=(x0, y0, x1, y1)))
+            boxes = [Word(w["text"].strip(), float(w["conf"]), (int(w["left"]), int(w["top"]), int(w["left"]) + int(w["width"]), int(w["top"]) + int(w["height"])))
+                     for w in words]
+            block_lines.append(Line(text=text, confidence=conf, bbox=(x0, y0, x1, y1), words=boxes))
         bbox = (
             min(ln.bbox[0] for ln in block_lines),
             min(ln.bbox[1] for ln in block_lines),

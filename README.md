@@ -58,6 +58,8 @@ files in `samples/`.
 - **Reads** JPEG, PNG, WEBP, TIFF, BMP and PDF. The file type is checked from the contents, not
   the extension.
 - **Reads formulas as LaTeX** when `OCR_FORMULAS=true`, which the recommended install turns on.
+- **Uses both engines together** when `OCR_SECOND_READ=true`, also on in the recommended install. OpenThai reads,
+  and Tesseract fills in numbers and English words it left out, with a warning on the page.
 - **Shows the original beside the text.** Select a line to see where it is on the page.
 - **Keeps every version.** The original file never changes, corrections are stored apart from the
   OCR output, and reading a document again keeps the earlier result.
@@ -253,7 +255,7 @@ does not protect against. [SECURITY.md](SECURITY.md) has the full list and expla
 ## Tests
 
 ```bash
-pytest -q                      # 76 tests with real PostgreSQL and Tesseract; 3 need the OCR models
+pytest -q                      # 94 tests with real PostgreSQL and Tesseract; 3 need the OCR models
 python scripts/verify_e2e.py   # 24 checks against a running service
 python scripts/check_ui.py http://localhost:8000   # the web UI in a real browser (pip install -e '.[ui]')
 ```

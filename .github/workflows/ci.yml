@@ -117,9 +117,10 @@ jobs:
           from pathlib import Path
           from ocr_center.engines import get_engine
           from ocr_center.pipeline import process_file
-          engine = get_engine("openthai", model_dir="/opt/openthai", fallback=get_engine("tesseract"))
+          engine = get_engine("openthai", model_dir="/opt/openthai", fallback=get_engine("tesseract"), second_read=True)
           page = process_file(Path("samples/invoice_scan.jpg"), "image/jpeg", "auto", engine).pages[0]
           assert page["engine"] == "openthai" and "ใบแจ้งหนี้" in page["text"] and "55,640.00" in page["text"], page["text"]
+          assert "2 3,500.00" in page["text"] and "added from tesseract" in page["warnings"][0], page  # OpenThai alone misses the 2
           print("ok", page["mean_confidence"])
           PY
       - name: Formulas and chart axes with the real models

@@ -17,6 +17,7 @@ import pypdfium2 as pdfium
 from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageSequence, ImageStat
 
 from .engines import Block, Line, OCREngine, PageOCR
+from .engines.pair import fill_gaps
 
 log = logging.getLogger(__name__)
 
@@ -291,6 +292,14 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
                 if ocr is None or not any(ln.text.strip() for ln in ocr.lines):
                     page_warnings.append(f"{engine.name} {'failed' if ocr is None else 'found no text'}; used {engine.fallback.name}")
                     ocr, page_engine = None, engine.fallback
+                elif getattr(engine, "second_read", False):
+                    try:
+                        added = fill_gaps(ocr, recognize_page(preprocess(img)[0], language, engine.fallback)[0])
+                        if added:
+                            page_warnings.append(f"{engine.name} left out {len(added)}; added from {engine.fallback.name}: {', '.join(added)}")
+                    except Exception:  # the page has been read; only the check is missing
+                        log.exception("second read failed on page %s", page_no)
+                        page_warnings.append(f"second read by {engine.fallback.name} failed")
             if ocr is None:
                 img, steps = preprocess(img)
                 ocr, used_lang, why_lang = recognize_page(img, language, page_engine)

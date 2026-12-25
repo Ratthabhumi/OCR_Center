@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from . import Block, Line, OCREngine, PageOCR
+from . import Block, Line, OCREngine, PageOCR, Word
 
 log = logging.getLogger(__name__)
 
@@ -119,7 +119,8 @@ class OpenThaiEngine:
     name = "openthai"
     reads_original = True  # does its own scaling, colour and layout handling, for both languages at once
 
-    def __init__(self, model_dir: str, fallback: OCREngine, threads: int = 4, low_memory: bool = False, formulas_dir: str | None = None):
+    def __init__(self, model_dir: str, fallback: OCREngine, threads: int = 4, low_memory: bool = False, formulas_dir: str | None = None,
+                 second_read: bool = False):
         root = Path(model_dir)
         spec = importlib.util.spec_from_file_location(
             "openthai_runtime", root / "runtime" / "__init__.py", submodule_search_locations=[str(root / "runtime")])
@@ -136,6 +137,7 @@ class OpenThaiEngine:
             self._formulas = FormulaReader(formulas_dir, threads)
         self._lock = threading.Lock()
         self.fallback = fallback
+        self.second_read = second_read  # the pipeline lets the fallback fill gaps, see pair.py
         self._max_pixels = LOW_MEMORY_PIXELS if low_memory else None
 
     def version(self) -> str:
@@ -165,11 +167,15 @@ class OpenThaiEngine:
         for f in formulas:
             place(placed, Part(f"${f.latex}$", f.confidence, f.bbox, f.latex))
 
+        def on_page(box: Box) -> tuple[int, int, int, int]:
+            x0, y0, x1, y1 = box
+            return int(min(max(x0 / scale, 0), width)), int(min(max(y0 / scale, 0), height)), int(min(max(x1 / scale, 0), width)), int(min(max(y1 / scale, 0), height))
+
         def line(parts: list[Part]) -> Line:
-            x0, y0, x1, y1 = union([p.box for p in parts])
             chars = sum(len(p.text) for p in parts) or 1
-            box = (int(min(max(x0 / scale, 0), width)), int(min(max(y0 / scale, 0), height)), int(min(max(x1 / scale, 0), width)), int(min(max(y1 / scale, 0), height)))
-            return Line(" ".join(p.text for p in parts), round(sum(p.confidence * len(p.text) for p in parts) / chars, 1), box, [p.latex for p in parts if p.latex])
+            return Line(" ".join(p.text for p in parts), round(sum(p.confidence * len(p.text) for p in parts) / chars, 1),
+                        on_page(union([p.box for p in parts])), [p.latex for p in parts if p.latex],
+                        [Word(p.text, p.confidence, on_page(p.box)) for p in parts])
 
         lines = [line(parts) for parts in placed]
         blocks = [Block(union([ln.bbox for ln in lines]), lines)] if lines else []
