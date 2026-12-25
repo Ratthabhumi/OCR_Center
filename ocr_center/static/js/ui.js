@@ -1,5 +1,5 @@
 // Reusable pieces: icons, buttons, states, dialogs, notices.
-import { h, L, fmtAgo, fmtSize, pagesText, looseRegExp, server } from "./core.js";
+import { h, L, fmtAgo, fmtSize, pagesText, looseRegExp, server, serverText } from "./core.js";
 
 const PATHS = {
   overview: "M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z",
@@ -108,7 +108,7 @@ export function warningText(w) { // "page 2: no text found"
 
 export function docRow(d, { query, snippet, reason } = {}) {
   const href = `#/doc/${d.id}` + (query ? `?q=${encodeURIComponent(query)}` : "");
-  const why = d.error || (d.warnings || []).map(warningText)[0];
+  const why = serverText(d.error) || (d.warnings || []).map(warningText)[0];
   return h("li", {}, h("a", { class: "doc-row", href },
     h("span", { class: "doc-main" },
       h("span", { class: "doc-name" }, marked(d.filename, query)),
