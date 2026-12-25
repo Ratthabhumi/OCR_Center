@@ -255,7 +255,7 @@ does not protect against. [SECURITY.md](SECURITY.md) has the full list and expla
 ## Tests
 
 ```bash
-pytest -q                      # 94 tests with real PostgreSQL and Tesseract; 3 need the OCR models
+pytest -q                      # 95 tests with real PostgreSQL and Tesseract; 3 need the OCR models
 python scripts/verify_e2e.py   # 24 checks against a running service
 python scripts/check_ui.py http://localhost:8000   # the web UI in a real browser (pip install -e '.[ui]')
 ```

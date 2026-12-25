@@ -68,7 +68,7 @@ Tesseract read them. With `OCR_SECOND_READ=true` it now fills such gaps:
 
 It added 27 numbers and words on 11 of the 60 pages. Most were really on the page, a few were misread ("bolow") or stray.
 The gain in A is too small to count as an improvement, and the rules were chosen while looking at these same pages.
-Formula reading was off. The second read took 2.5 seconds a page on average, against 0.4 for OpenThai. It does not catch
+Formula reading was off. The second read took 2.5 seconds a page on average, against 0.4 to 0.7 for OpenThai. It does not catch
 a number that both engines miss, a whole missing line, a missing Thai word, or a digit OpenThai read wrongly. Real
 invoices are still not measured.
 

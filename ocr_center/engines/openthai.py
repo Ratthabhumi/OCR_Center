@@ -138,7 +138,7 @@ class OpenThaiEngine:
         self._lock = threading.Lock()
         self.fallback = fallback
         self.second_read = second_read  # the pipeline lets the fallback fill gaps, see pair.py
-        self._max_pixels = LOW_MEMORY_PIXELS if low_memory else None
+        self.max_pixels = LOW_MEMORY_PIXELS if low_memory else None
 
     def version(self) -> str:
         return "2.2-20261127" + ("+formulas" if self._formulas else "")
@@ -148,8 +148,8 @@ class OpenThaiEngine:
 
     def recognize(self, image: Image.Image, language: str) -> PageOCR:
         width, height, scale = image.width, image.height, 1.0
-        if self._max_pixels and width * height > self._max_pixels:
-            scale = (self._max_pixels / (width * height)) ** 0.5
+        if self.max_pixels and width * height > self.max_pixels:
+            scale = (self.max_pixels / (width * height)) ** 0.5
             image = (image if image.mode == "RGB" else image.convert("RGB")).resize((max(1, round(width * scale)), max(1, round(height * scale))), Image.BILINEAR, reducing_gap=2.0)
         bgr = np.array(np.asarray(image if image.mode == "RGB" else image.convert("RGB"))[:, :, ::-1], order="C")  # a copy: formulas are painted over
         with self._lock:

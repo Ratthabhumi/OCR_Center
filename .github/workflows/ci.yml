@@ -135,10 +135,10 @@ jobs:
           image=$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q app)")
           docker run -d --name demo --network "$(docker compose ps -q db | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')" \
             --cpus 0.1 --memory 512m --memory-swap 512m -p 127.0.0.1:8100:10000 -e PORT=10000 -e OCR_DEMO_MODE=true \
-            -e OCR_ENGINE=openthai -e OCR_OPENTHAI_LOW_MEMORY=true -e MALLOC_ARENA_MAX=2 -e MALLOC_TRIM_THRESHOLD_=100000 \
+            -e OCR_ENGINE=openthai -e OCR_SECOND_READ=true -e OCR_OPENTHAI_LOW_MEMORY=true -e MALLOC_ARENA_MAX=2 -e MALLOC_TRIM_THRESHOLD_=100000 \
             -e OCR_DATABASE_URL=postgresql://ocr:ocr-local-dev@db:5432/demo "$image"
           python3 scripts/check_demo.py http://localhost:8100
-          curl -fsS http://localhost:8100/health | grep '"engine":{"name":"openthai"'
+          curl -fsS http://localhost:8100/health | grep '"engine":{"name":"openthai"' | grep '"second_read":true'
           docker stop demo
           test "$(docker inspect -f '{{.State.OOMKilled}}' demo)" = false
       - if: failure()

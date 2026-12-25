@@ -77,6 +77,16 @@ def test_the_page_says_what_was_added(tmp_path, second, text, warning):
     assert (result["text"], result["warnings"], result["engine"]) == (text, warning, "first")
 
 
+def test_a_small_host_gives_the_second_engine_a_smaller_page(tmp_path):
+    Image.new("RGB", (2000, 2000), "white").save(tmp_path / "a.png")
+    seen, fallback = [], Fake(page(line(("2", 95, (500, 108, 515, 134)))))
+    fallback.recognize = lambda image, language: seen.append((image.size, language)) or copy.deepcopy(fallback.result)
+    first = Fake(page(ROW), fallback)
+    first.max_pixels = 1700 * 1700
+    result = pipeline.process_file(tmp_path / "a.png", "image/png", "auto", first).pages[0]
+    assert seen == [((1700, 1700), "tha+eng")] and result["text"] == "Hosting 2 3,500.00"
+
+
 def test_second_read_needs_openthai():
     with pytest.raises(ValidationError, match="OCR_SECOND_READ"):
         Settings(engine="tesseract", second_read=True)

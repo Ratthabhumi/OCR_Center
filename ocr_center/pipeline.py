@@ -294,7 +294,13 @@ def process_file(path: Path, mime: str, language: str, engine: OCREngine, *, dpi
                     ocr, page_engine = None, engine.fallback
                 elif getattr(engine, "second_read", False):
                     try:
-                        added = fill_gaps(ocr, recognize_page(preprocess(img)[0], language, engine.fallback)[0])
+                        # One pass in both languages: trying English alone as well would double the time.
+                        limit = getattr(engine, "max_pixels", None)
+                        if limit and img.width * img.height > limit:  # a small host: Tesseract gets a smaller page too
+                            small = (limit / (img.width * img.height)) ** 0.5
+                            img = img.convert("L").resize((round(img.width * small), round(img.height * small)), Image.LANCZOS)
+                        second = engine.fallback.recognize(preprocess(img)[0], "tha+eng" if language == "auto" else language)
+                        added = fill_gaps(ocr, second)
                         if added:
                             page_warnings.append(f"{engine.name} left out {len(added)}; added from {engine.fallback.name}: {', '.join(added)}")
                     except Exception:  # the page has been read; only the check is missing
