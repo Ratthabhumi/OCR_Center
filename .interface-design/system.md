@@ -173,7 +173,7 @@ One primary button per view region. Destructive actions always ask first through
 - **Identity:** history shows when and what, not who, because an API key belongs to a team.
 - **Export:** each format says whether it includes corrections. Update that sentence whenever the export changes.
 - **Not available today:** named fields such as invoice number or total, and table cells. Do not design screens that suggest them.
-- **Measured numbers** on the accuracy screen come from `docs/benchmark.md` and stay marked provisional until a person verifies the reference text.
+- **Measured numbers** on the accuracy screen come from `docs/benchmark.md` and stay marked provisional until a person has compared the reference text line by line. A quick look does not count.
 
 Keyboard in review: Enter or arrow keys move between lines, Alt + ↓ goes to the next low score, Ctrl + S saves as checked, + and − zoom the original.
 

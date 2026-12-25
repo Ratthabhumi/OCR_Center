@@ -2,7 +2,7 @@
 
 **Result, December 2026: OpenThai 2.2 OCR Text is the best fit for a machine without a GPU.** It made fewer errors than Tesseract on both private datasets at about the same speed. Typhoon OCR V2 0.8B was more accurate on screenshots but took 2 to 14 minutes per page on this CPU.
 
-**These numbers are provisional.** The reference text was transcribed by an AI assistant from the images and no person has checked it. Use them to compare engines, not as a guaranteed accuracy.
+**These numbers are provisional.** The reference text was transcribed by an AI assistant from the images. On 25 December 2026 the owner looked through all 60 pages, but quickly, not line by line ([details](#checking-the-reference-text)). Use them to compare engines, not as a guaranteed accuracy.
 
 ## All 60 pages
 
@@ -54,6 +54,10 @@ At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen bef
 - **Typhoon OCR V2 2B: not run.** The 0.8B model already took about 6 to 8 minutes per page here, and the PC had 1 to 4 GB of free memory.
 - **OpenThai OCR Markdown: not run.** It needs a custom llama.cpp build, and this PC has no C++ compiler installed.
 
+## Formulas and charts
+
+On 16 of the 60 pages the owner noted that formulas, equations, symbols or charts are not covered or not read correctly. I compared the stored OpenThai output with the image on two of them: a simple formula such as max(S_T − K, 0) came out nearly right, the Black–Scholes formulas came out garbled with parts missing, and numbers on chart axes were mixed up. This was not measured, because the reference leaves these parts out. Reading them well would need a model made for formulas.
+
 ## Recommendation
 
 1. **Use OpenThai for the pilot**, with Tesseract as the automatic fallback for a page it cannot read. Turn it on with `OCR_ENGINE=openthai` ([install.md](install.md)).
@@ -70,7 +74,7 @@ At several minutes per page I ran Typhoon on 8 pages of each dataset, chosen bef
 
 - **Machine:** Intel i5-9500 (6 cores), 24 GB RAM, no usable GPU, Windows 11. All inference was local. No document left the machine.
 - **Data:** A is a seeded random sample of unique RawData images (seed 20261221). B is a sample of 30 of the 113 slides (seed 20261223) that deliberately includes 5 slides Tesseract had returned empty before. A contains no paper scans, invoices or forms.
-- **Reference text:** the main text of each image. Axis numbers, formulas and tiny interface text are mostly left out, so CER is measured per reference line against the best-matching output, and extra output is not penalised. An engine that invents text is therefore scored too well.
+- **Reference text:** the main text of each image. Axis numbers, formulas and tiny interface text are mostly left out, so CER is measured per reference line against the best-matching output, and extra output is not penalised. An engine that invents text is therefore scored too well, and **the numbers say nothing about formulas and charts**.
 - **Reproducibility:** the private pages, outputs and a manifest with anonymous IDs and SHA-256 hashes stay in the git-ignored `data/benchmark/`. Manifest SHA-256: `4eb40c9c3b61083651fd174d52a15bcc174cc93af743052e2bb46f4dbf64e30f`.
 
 | Engine | Version and settings |
@@ -88,7 +92,7 @@ python benchmark_engines.py --engine typhoon --url http://127.0.0.1:8099 --pages
 
 ## Checking the reference text
 
-The numbers above stop being provisional when a person has checked the reference text. This needs no new OCR run:
+The numbers above stop being provisional when a person has compared the reference text with the images line by line. This needs no new OCR run:
 
 ```bash
 python scripts/verify_reference.py --set data/benchmark          # dataset A, then --set data/benchmark/setB
@@ -101,7 +105,9 @@ set. A page counts as verified only while its image and text are exactly what wa
 Then run the `benchmark_engines.py` commands above again with the same `--out`. Finished pages are not
 read again, only scored against the corrected reference. `summary.json` has one block for verified and
 one for unverified pages, never a mix, each by language and category, with empty pages, failures, missing
-lines and time. Failed and empty pages count as fully wrong. **On 23 December 2026, 0 of 60 pages were verified.**
+lines and time. Failed and empty pages count as fully wrong.
+
+**State on 25 December 2026:** the owner marked all 60 pages as verified and corrected one line. That took about 9 minutes for 1,041 lines, with many pages at 1 to 5 seconds, so it counts as a quick look and the numbers stay provisional. Scored again against that text, OpenThai stays at 9.9% on A and 3.3% on B, and Tesseract at 15.4% and 47.4%.
 
 If the verified block does not support OpenThai, the choice for the pilot should be made again.
 

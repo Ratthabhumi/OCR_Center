@@ -144,8 +144,9 @@ the share of characters read wrong, on a PC without a GPU.
 | RawData: phone screenshots | 15.4% | 9.9% |
 | Quant101: photographed slides | 47.4% | 3.3% |
 
-**The reference text was transcribed by an AI assistant and has not been checked by a
-person**, so these numbers are provisional. Neither set has invoices, forms or paper scans.
+**The reference text was transcribed by an AI assistant. I looked through all 60 pages, but
+not line by line**, so these numbers are provisional. They leave out formulas
+and charts. Neither set has invoices, forms or paper scans.
 [docs/benchmark.md](docs/benchmark.md) has the method, Typhoon OCR results and limits.
 
 Which engine runs where:
@@ -262,9 +263,10 @@ the software works. They do not show how accurate it is on real documents.
 ## Known limitations and security
 
 - Accuracy on real images is measured on 30 screenshots and 30 slide photos, with reference
-  text no person has checked. I have no figures for paper scans, invoices or forms.
-- OpenThai reads a table row by row, so wrapped cells get mixed. Tesseract struggles with small text, busy or dark screenshots, angled photos,
-  formulas and charts.
+  text I only checked quickly. I have no figures for paper scans, invoices or forms.
+- Formulas, equations and charts are not read reliably by either engine.
+- OpenThai reads a table row by row, so wrapped cells get mixed. Tesseract struggles with small text,
+  busy or dark screenshots, and angled photos.
 - It does not pick out fields such as invoice number, vendor, date or total. The JSON
   describes where text is on the page, not what it means.
 - Tables come out as lines of text. There is no table extraction.
