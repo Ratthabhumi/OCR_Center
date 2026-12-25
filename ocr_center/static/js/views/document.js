@@ -1,5 +1,5 @@
 // One document: review against the original, details and evidence, raw JSON.
-import { h, L, api, getJson, saveBlob, server, fmtNum, fmtSize, fmtTime, seconds } from "../core.js";
+import { h, L, api, getJson, saveBlob, server, serverText, fmtNum, fmtSize, fmtTime, seconds } from "../core.js";
 import { button, link, codeBlock, confirmDialog, copyText, engineName, errorState, icon, languageHint, languageName, LANGUAGES, loading, notify, openDialog, readBy, select, stateOf, stateTag, warningText } from "../ui.js";
 import { pageSource } from "../viewer.js";
 import { reviewPane } from "./review.js";
@@ -110,7 +110,7 @@ export function documentView({ args: [id, tab = "review"], params, refreshCounts
     getJson(base + "/corrections/history").then(ev => history.replaceChildren(historyList(ev)), e => history.replaceChildren(errorState(e)));
     if (result) getJson(base + "/result/history").then(old => earlier.replaceChildren(earlierList(old)), e => earlier.replaceChildren(errorState(e)));
     const body = h("div", { class: "details" },
-      doc.error && h("p", { class: "alert", role: "alert" }, doc.error),
+      doc.error && h("p", { class: "alert", role: "alert" }, serverText(doc.error)),
       (doc.warnings || []).length > 0 && h("section", { class: "block" }, h("h2", {}, L("Warnings", "คำเตือน")), h("ul", { class: "plain" }, doc.warnings.map(w => h("li", {}, warningText(w))))),
       h("div", { class: "columns" },
         h("section", { class: "block" }, h("h2", {}, L("Source file", "ไฟล์ต้นฉบับ")), facts([

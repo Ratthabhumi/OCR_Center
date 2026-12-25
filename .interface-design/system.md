@@ -114,14 +114,15 @@ Page labels come from the server and are worded in `LABELS` in `views/document.j
 
 | Width | Layout |
 |---|---|
-| 1280 px and up | 232 px rail (`--rail`), content up to 1240 px |
+| 1600 px and up | Upload and the reading pages move to the middle of the space beside the rail |
+| 1280 px and up | 232 px rail (`--rail`). The page fills the window; content stops at 1600 px (`--content`) and is centred. The overview hero always runs edge to edge, with its text on the content edges |
 | 700 to 1279 px | 104 px rail, icon above word |
 | 1000 px and up | Review fills the window; original and text scroll separately (1.05 : 1) |
 | Up to 999 px | One pane at a time with a Text / Original switch; the active line still shows its strip of the original |
 | Up to 699 px | Top bar plus five-item bottom navigation, 64 px high |
 | Up to 359 px | Upload and header buttons become icons only, with their names kept for screen readers |
 
-Tested widths are 320, 375, 768, 1024 and 1440. No screen may scroll sideways at any of them. Use `.columns`, `.row`, `.stack` and `.block` before writing a new layout rule, and `dvh` with a `vh` fallback for full-height areas.
+Tested widths are 320, 375, 768, 1024, 1440, 1920 and 2560. No screen may scroll sideways at any of them. Use `.columns`, `.row`, `.stack` and `.block` before writing a new layout rule, and `dvh` with a `vh` fallback for full-height areas.
 
 ## 7. Components
 
@@ -164,6 +165,7 @@ One primary button per view region. Destructive actions always ask first through
 
 - **Progress:** OCR has no percentage. Show Waiting, Reading or the result. Only file upload has a real progress value.
 - **Confidence:** the engine score is 0 to 100 per line. Under 60 is low, the same threshold as the server. Always call it a score of how sure the engine is, never accuracy. Lines typed by a person and text taken from a PDF's own layer have no score; show none.
+- **Server messages:** the server words errors in English. Pass `error` through `serverText()` in `core.js`, and add the Thai there when a new error can reach a person. API errors already go through it.
 - **Engine:** name what read the page, from the page itself (`readBy()` and `engineName()` in `ui.js`), never the engine that is selected. Text from a PDF's own layer names no engine. A page that went to the fallback keeps its warning. Where a language can be chosen, `languageHint()` says when the engine ignores it. The selected engine appears only where the text is about the server: rail, accuracy screen, demo banner.
 - **Positions:** draw a box only when the server sent one and the page shape matches. A line without a position gets no box. Never estimate one.
 - **Correction:** OCR text and corrected text are different things. Show what OCR read beside a changed line, with a way back.
@@ -177,7 +179,7 @@ Keyboard in review: Enter or arrow keys move between lines, Alt + ↓ goes to th
 
 ## 9. Accessibility
 
-Target: WCAG 2.2 AA. `scripts/check_ui.py --axe` runs the axe rules on nine screens in both languages at 375 and 1440 px, checks sideways scrolling at five widths, and fails any control under 32 px.
+Target: WCAG 2.2 AA. `scripts/check_ui.py --axe` runs the axe rules on nine screens in both languages at 375 and 1440 px, checks sideways scrolling at seven widths, that content is centred at 1920 and 2560, and fails any control under 32 px.
 
 - Aim for 44 px controls. 32 px is the limit the check enforces, not the goal.
 - Every icon-only control has a label. Every action works from the keyboard.

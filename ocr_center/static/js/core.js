@@ -35,8 +35,40 @@ export const authHeaders = () => (key ? { Authorization: "Bearer " + key } : {})
 export class ApiError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
+/** The server words its errors in English. These are the ones a person can meet here; the rest are shown as sent. */
+const SERVER_ERRORS = [
+  [/^reading again failed, the earlier result is shown: ([^]*)$/, m => `อ่านใหม่ไม่สำเร็จ จึงแสดงผลเดิม: ${serverText(m[1])}`],
+  [/^document status is '\w+'(?:: ([^]*))?$/, m => "เอกสารนี้ยังไม่มีผลลัพธ์" + (m[1] ? `: ${serverText(m[1])}` : "")],
+  [/^cannot open (PDF|image): ([^]*)$/, m => `เปิดไฟล์${m[1] === "PDF" ? " PDF " : "ภาพ"}นี้ไม่ได้ ไฟล์อาจเสียหรือมีรหัสผ่าน (${m[2]})`],
+  [/^cannot show this page: ([^]*)$/, m => `แสดงหน้านี้ไม่ได้ (${m[1]})`],
+  [/^PDF has no pages$/, () => "PDF นี้ไม่มีหน้า"],
+  [/^PDF has (\d+) pages; the limit is (\d+)$/, m => `PDF นี้มี ${m[1]} หน้า เกินกำหนด ${m[2]} หน้า`],
+  [/^image is (\w+); the limit is (\d+) megapixels$/, m => `ภาพนี้ขนาด ${m[1]} พิกเซล เกินกำหนด ${m[2]} ล้านพิกเซล`],
+  [/^image has more than (\d+) frames$/, m => `ไฟล์ภาพนี้มีเกิน ${m[1]} หน้า`],
+  [/^OCR took longer than ([\d.]+) seconds$/, m => `อ่านนานเกิน ${m[1]} วินาที จึงหยุด`],
+  [/^file exceeds (\d+) MB$/, m => `ไฟล์ใหญ่เกิน ${m[1]} MB`],
+  [/^file is empty$/, () => "ไฟล์นี้ว่างเปล่า"],
+  [/^only PDF, PNG/, () => "รองรับเฉพาะไฟล์ PDF, PNG, JPEG, TIFF, WEBP และ BMP"],
+  [/^document not found$/, () => "ไม่พบเอกสารนี้ อาจถูกลบไปแล้ว"],
+  [/^document is being processed$/, () => "กำลังอ่านเอกสารนี้อยู่ รอให้เสร็จก่อน"],
+  [/^original file is missing from storage$/, () => "ไม่พบไฟล์ต้นฉบับในที่เก็บ"],
+  [/^correction is too large$/, () => "ข้อความที่แก้ยาวเกินกำหนด"],
+  [/^could not build a searchable PDF for this file$/, () => "สร้าง PDF ที่ค้นหาได้จากไฟล์นี้ไม่สำเร็จ"],
+  [/^(missing|invalid) API key/, () => "ไม่มีคีย์ API หรือคีย์ไม่ถูกต้อง"],
+  [/^too many requests; slow down$/, () => "ส่งคำขอถี่เกินไป รอสักครู่แล้วลองใหม่"],
+  [/^demo session missing/, () => "ไม่พบเซสชันของเดโม โหลดหน้านี้ใหม่ และต้องอนุญาตคุกกี้"],
+  [/^the demo keeps (\d+) documents per session/, m => `เดโมเก็บได้ครั้งละ ${m[1]} เอกสาร ลบเอกสารเดิมก่อน`],
+  [/^wait for your current documents to finish$/, () => "รอให้เอกสารที่กำลังอ่านเสร็จก่อน"],
+  [/^the demo is busy/, () => "เดโมมีคนใช้มาก ลองใหม่ในอีกสักครู่"],
+  [/^the demo allows (\d+) documents per hour$/, m => `เดโมอ่านได้ ${m[1]} เอกสารต่อชั่วโมง`],
+];
+export function serverText(text) {
+  if (lang !== "th" || !text) return text;
+  for (const [pattern, thai] of SERVER_ERRORS) { const m = pattern.exec(text); if (m) return thai(m); }
+  return text;
+}
 export const parseError = (status, text) => {
-  try { const { error } = JSON.parse(text); return new ApiError(status, error.code, error.message); }
+  try { const { error } = JSON.parse(text); return new ApiError(status, error.code, serverText(error.message)); }
   catch { return new ApiError(status, "http_error", `HTTP ${status}`); }
 };
 export async function api(path, opts = {}) {

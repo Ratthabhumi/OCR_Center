@@ -1,6 +1,6 @@
 """Check the web UI in a real browser against a running install: check_ui.py http://localhost:8000
 
-Upload, OCR, correction, save, search and reload, then layout at five widths. It uses the
+Upload, OCR, correction, save, search and reload, then layout at seven widths, up to a wide desktop screen. It uses the
 synthetic samples and deletes what it uploaded. Needs `pip install -e '.[ui]'` and
 `playwright install chromium`, or --chromium <path>. With --axe <axe.min.js> it also runs
 the axe accessibility rules on every screen.
@@ -17,7 +17,7 @@ from playwright.sync_api import expect, sync_playwright
 from pypdfium2 import PdfDocument
 
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
-WIDTHS = [(320, 640), (375, 812), (768, 1024), (1024, 768), (1440, 900)]
+WIDTHS = [(320, 640), (375, 812), (768, 1024), (1024, 768), (1440, 900), (1920, 1080), (2560, 1300)]
 failed: list[str] = []
 
 
@@ -209,7 +209,7 @@ def main() -> int:
         for lang in ("en", "th"):
             page.evaluate("l => localStorage.setItem('ocrLang', l)", lang)
             page.goto("about:blank")
-            wide, small, axe, covered = [], [], [], []
+            wide, small, axe, covered, bare = [], [], [], [], []
             for name, hash_ in screens.items():
                 page.set_viewport_size({"width": 1440, "height": 900})
                 go(hash_)
@@ -222,6 +222,13 @@ def main() -> int:
                     page.wait_for_timeout(60)
                     if page.evaluate("document.documentElement.scrollWidth > innerWidth || document.querySelector('main').scrollWidth > document.querySelector('main').clientWidth"):
                         wide.append(f"{name}@{w}")
+                    # A big window must not leave everything on one side: the hero fills it, other content is in the middle.
+                    if w >= 1600:
+                        off = page.evaluate("""() => { const m = document.querySelector('main').getBoundingClientRect(), hero = document.querySelector('.hero');
+                            const b = (hero || document.querySelector('.details') || document.querySelector('main > *')).getBoundingClientRect();
+                            return hero ? m.width - b.width : Math.abs((b.left - m.left) - (m.right - b.right)); }""")
+                        if off > 20:
+                            bare.append(f"{name}@{w} {off:.0f} px")
                     small += page.evaluate("""at => [...document.querySelectorAll('button, .btn, select, nav a, input:not([type=file])')].filter(e => e.checkVisibility()).map(e => [e, e.getBoundingClientRect()])
                         .filter(([, r]) => r.width && (r.height < 32 || r.width < 32)).map(([e, r]) => `${at} ${e.textContent.slice(0, 20) || e.className} ${Math.round(r.width)}x${Math.round(r.height)}`)""", f"{name}@{w}")
                     if name.startswith("review") and w == 375:
@@ -241,6 +248,7 @@ def main() -> int:
                         found = page.evaluate("axe.run(document, {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}).then(r => r.violations.map(v => ({...v, nodes: v.nodes.filter(n => !(v.id === 'target-size' && /textarea/.test(n.target) && /obscured/.test(n.any[0]?.message)))})).filter(v => v.nodes.length).map(v => v.id + ' ' + v.nodes.slice(0, 3).map(n => n.target + ' ' + (n.any[0]?.message || '')).join(' | ')))")
                         axe += [f"{name}@{w} {v}" for v in found]
             check(f"No sideways scrolling, {len(screens)} screens at {len(WIDTHS)} widths ({lang})", not wide, ", ".join(wide))
+            check(f"Content uses the middle of a wide window ({lang})", not bare, ", ".join(bare))
             check(f"Controls are at least 32 px ({lang})", not small, "; ".join(small[:8]))
             check(f"On a phone the footer never covers the line being edited ({lang})", not covered, ", ".join(covered))
             if args.axe:
