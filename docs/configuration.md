@@ -27,7 +27,7 @@ Settings are environment variables, or lines in a `.env` file.
 
 | Setup | Engine | Why |
 |---|---|---|
-| Local pilot: [`.env.pilot.example`](../.env.pilot.example) | OpenThai, then Tesseract for a page it cannot read | Fewer errors on photos and screenshots in a [provisional benchmark](benchmark.md) |
+| Local pilot: [`.env.pilot.example`](../.env.pilot.example) | OpenThai, then Tesseract for a page it cannot read | Fewer errors on photos and screenshots in [my benchmark](benchmark.md) |
 | No settings: released image or source | Tesseract | Works without a model download |
 | Public demo: [`render.yaml`](../render.yaml) | OpenThai in low-memory mode, then Tesseract | Fits the free plan, see [demo.md](demo.md) |
 

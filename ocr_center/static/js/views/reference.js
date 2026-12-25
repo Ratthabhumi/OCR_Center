@@ -24,8 +24,8 @@ export function accuracy() {
     ].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
     h("h2", {}, L("Measured error rate, December 2026", "อัตราผิดพลาดที่วัดได้ ธันวาคม 2026")),
     table(L("Error rate per line, lower is better", "อัตราผิดพลาดต่อบรรทัด ยิ่งน้อยยิ่งดี"), [L("Test set", "ชุดทดสอบ"), mark("Tesseract"), mark("OpenThai")], [
-      [L("Screenshots, 30 pages", "ภาพหน้าจอ 30 หน้า"), "15.4%", "9.9%"], [L("Thai lines in them", "เฉพาะบรรทัดภาษาไทย"), "14.7%", "8.7%"], [L("Photos of slides, 30 pages", "ภาพถ่ายสไลด์ 30 หน้า"), "47.4%", "3.3%"]]),
-    h("p", {}, L("These numbers are provisional. An AI assistant wrote the reference text. A person looked through all 60 pages, but quickly and not line by line. Formulas, numbers on charts and extra text the engine invents are not counted. Use the numbers to compare engines, not as a promise. ", "ตัวเลขนี้ยังไม่ใช่ข้อสรุป ข้อความอ้างอิงเขียนโดยผู้ช่วย AI มีคนดูครบ 60 หน้าแล้ว แต่ดูแบบเร็ว ไม่ได้เทียบทีละบรรทัด และไม่ได้นับสูตร ตัวเลขบนกราฟ และข้อความที่ตัวอ่านเพิ่มขึ้นมาเอง ใช้เปรียบเทียบตัวอ่านได้ แต่ไม่ใช่คำรับประกัน "),
+      [L("Screenshots, 30 pages", "ภาพหน้าจอ 30 หน้า"), "13.7%", "9.4%"], [L("Thai lines in them", "เฉพาะบรรทัดภาษาไทย"), "16.4%", "8.0%"], [L("Photos of slides, 30 pages", "ภาพถ่ายสไลด์ 30 หน้า"), "50.1%", "4.7%"]]),
+    h("p", {}, L("An AI assistant wrote the reference text and compared it with the images line by line. A person looked through all 60 pages, but quickly. Formulas, numbers on charts and extra text the engine invents are not counted. The numbers are for these 60 pages. Other kinds of documents can give a different result. ", "ผู้ช่วย AI เป็นผู้เขียนข้อความอ้างอิงและเทียบกับภาพทีละบรรทัด มีคนดูครบ 60 หน้าแล้ว แต่ดูแบบเร็ว ไม่ได้นับสูตร ตัวเลขบนกราฟ และข้อความที่ตัวอ่านเพิ่มขึ้นมาเอง ตัวเลขนี้เป็นผลของ 60 หน้านี้ เอกสารประเภทอื่นอาจได้ผลต่างออกไป "),
       h("a", { href: REPORT, target: "_blank", rel: "noopener" }, L("Read the full benchmark", "อ่านผลทดสอบฉบับเต็ม"))),
     h("h2", {}, L("What it does not do well", "สิ่งที่ยังทำได้ไม่ดี")),
     h("ul", { class: "plain" }, [

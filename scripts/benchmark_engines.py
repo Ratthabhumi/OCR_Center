@@ -231,7 +231,7 @@ def main() -> int:
     summary = dict(engine=label, set=args.set.name, peak_rss_mb=peak, reference=report(rows))
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False))
-    print(f"reference checked by a person: {summary['reference']['verified']['pages']} of {len(rows)} pages. Results on the others are provisional.")
+    print(f"reference checked by a person: {summary['reference']['verified']['pages']} of {len(rows)} pages. No person has confirmed the text of the others.")
     return 0
 
 
