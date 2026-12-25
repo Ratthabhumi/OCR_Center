@@ -66,6 +66,9 @@ that no person has checked. `verified`: a person checked every page. `unverified
 A block has a `type`: `text`, or `chart` for the words and axis numbers printed on a chart. With `OCR_FORMULAS`, a formula
 stands in the text as LaTeX between `$` signs, and its line lists it in `formulas`.
 
+With `OCR_SECOND_READ`, a page can have the warning `openthai left out 2; added from tesseract: 1, 2`. Its `engine` stays `openthai`.
+`/health` shows the setting as `second_read`.
+
 `engine` and `engine_version` of a document name what really read it, not what is selected: `openthai + tesseract`
 when some pages went to the fallback, `pdf-text-layer` with no version when no page needed OCR. Results stored
 before this was added name the selected engine; their pages are right.
