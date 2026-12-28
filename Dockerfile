@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 # Tesseract 5 with Thai + English models.
 RUN apt-get update \
