@@ -150,13 +150,6 @@ curl -X PUT http://localhost:8000/api/documents/<id>/pages/1/correction \
 curl -X DELETE http://localhost:8000/api/documents/<id>/pages/1/correction
 ```
 
-`/result` returns the OCR text and the corrected text for each page. `/result.md`
-and `/result.txt` always return the OCR text.
-
-If API keys are set, add `-H "Authorization: Bearer <key>"`. All endpoints are
-listed in [docs/api.md](docs/api.md), and the running app has interactive docs at
-`/docs`.
-
 `/result` has the OCR text and the corrected text of each page, with a position and confidence for
 each OCR line. `/result.md` and `/result.txt` always return the OCR text. If API keys are set, add
 `-H "Authorization: Bearer <key>"`. Every endpoint is in [docs/api.md](docs/api.md), and the running
@@ -290,8 +283,7 @@ I built this with AI assistance. Claude (Anthropic) wrote much of the code under
 direction, which is why it appears in the commit history.
 
 It depends on Tesseract, PDFium, pikepdf, img2pdf, FastAPI, the MCP Python SDK, psycopg and
-PostgreSQL. The optional models are OpenThai OCR Text, PP-DocLayoutV3 and Pix2Text MFR. Changes are listed in [CHANGELOG.md](CHANGELOG.md), and the branch naming rules are
-in [CONTRIBUTING.md](CONTRIBUTING.md).
+PostgreSQL. The optional models are OpenThai OCR Text, PP-DocLayoutV3 and Pix2Text MFR.
 
 Copyright © 2026 Ratthabhumi Peansukmanee. All rights reserved. You can install
 and run it to evaluate it. Commercial use and redistribution need my permission. See [LICENSE](LICENSE).
