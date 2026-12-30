@@ -1,0 +1,145 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: System packages (Tesseract Thai/English, Thai fonts for sample generation)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-tha tesseract-ocr-eng fonts-thai-tlwg
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]'
+      - name: Unit + integration tests (real PostgreSQL, real OCR)
+        run: pytest -q
+      - name: End-to-end runtime verification
+        run: python scripts/verify_e2e.py
+      - name: Web UI in a real browser
+        env:
+          OCR_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+          OCR_DATA_DIR: /tmp/ui-data
+          OCR_RATE_LIMIT_PER_MIN: 0  # the check opens every screen many times within a minute
+        run: |
+          pip install -e '.[ui]' && playwright install --with-deps chromium
+          npm pack --silent axe-core@4.14.1 --pack-destination /tmp && tar xzf /tmp/axe-core-4.14.1.tgz -C /tmp
+          ocr-center --port 8020 > /tmp/ui.log 2>&1 &
+          timeout 60 sh -c 'until curl -fsS http://localhost:8020/health; do sleep 1; done'
+          python scripts/check_ui.py http://localhost:8020 --axe /tmp/package/axe.min.js || { tail -50 /tmp/ui.log; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verification-report
+          path: docs/VERIFICATION.md
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and start with Docker Compose
+        run: docker compose up -d --build
+      - name: OCR, correction, export and restart
+        run: scripts/smoke_test.sh samples/invoice_scan.jpg
+      - name: Two tenants, corrections, restart, backup and restore into an empty install
+        env:
+          OCR_API_KEYS: key-a:tenant-a,key-b:tenant-b
+          OCR_PORT: 8200
+          COMPOSE_PROJECT_NAME: pilot
+        run: |
+          docker compose up -d --no-build
+          python3 scripts/check_deployment.py seed http://localhost:8200 /tmp/state.json
+          docker compose restart
+          python3 scripts/check_deployment.py verify http://localhost:8200 /tmp/state.json
+          scripts/backup.sh /tmp/backup
+          docker compose down -v
+          scripts/restore.sh --check /tmp/backup
+          scripts/restore.sh /tmp/backup
+          python3 scripts/check_deployment.py verify http://localhost:8200 /tmp/state.json
+          if scripts/restore.sh /tmp/backup; then echo "restore overwrote an install with documents"; exit 1; fi
+          docker compose down -v
+      - name: Upgrade the released 0.1.0, and restore its backup into this version
+        env:
+          OCR_PORT: 8300
+          COMPOSE_PROJECT_NAME: upgrade
+        run: scripts/check_upgrade.sh 0.1.0
+      - name: Public demo mode at Render's free size (0.1 CPU, 512 MB)
+        run: |
+          docker compose exec -T db createdb -U ocr demo
+          docker run -d --name demo --network "$(docker compose ps -q db | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')" \
+            --cpus 0.1 --memory 512m --memory-swap 512m -p 127.0.0.1:8100:10000 -e PORT=10000 -e OCR_DEMO_MODE=true \
+            -e OCR_DATABASE_URL=postgresql://ocr:ocr-local-dev@db:5432/demo ghcr.io/ratthabhumi/ocr_center:0.2.0
+          python3 scripts/check_demo.py http://localhost:8100
+          docker stop demo
+          test "$(docker inspect -f '{{.State.OOMKilled}}' demo)" = false
+          test "$(docker compose exec -T db psql -U ocr -d demo -Atc 'SELECT count(*) FROM documents')" = 0
+      - if: failure()
+        run: docker compose logs; docker logs demo
+
+  openthai:
+    runs-on: ubuntu-24.04
+    env:
+      OCR_API_KEYS: key-a:tenant-a,key-b:tenant-b
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and start with the local pilot settings
+        run: |
+          cp .env.pilot.example .env
+          docker compose up -d --build
+      - name: Two tenants, corrections and restart with OpenThai
+        run: |
+          python3 scripts/check_deployment.py seed http://localhost:8000 /tmp/state.json
+          docker compose restart
+          python3 scripts/check_deployment.py verify http://localhost:8000 /tmp/state.json
+          curl -fsS http://localhost:8000/health | grep '"engine":{"name":"openthai"' | grep '"fallback_engine":{"name":"tesseract"'
+      - name: The Thai sample is read correctly
+        run: |
+          docker compose exec -T app python - <<'PY'
+          from pathlib import Path
+          from ocr_center.engines import get_engine
+          from ocr_center.pipeline import process_file
+          engine = get_engine("openthai", model_dir="/opt/openthai", fallback=get_engine("tesseract"), second_read=True)
+          page = process_file(Path("samples/invoice_scan.jpg"), "image/jpeg", "auto", engine).pages[0]
+          assert page["engine"] == "openthai" and "ใบแจ้งหนี้" in page["text"] and "55,640.00" in page["text"], page["text"]
+          assert "2 3,500.00" in page["text"] and "added from tesseract" in page["warnings"][0], page  # OpenThai alone misses the 2
+          print("ok", page["mean_confidence"])
+          PY
+      - name: Formulas and chart axes with the real models
+        run: |
+          curl -fsS http://localhost:8000/health | grep '+formulas"'
+          docker compose cp tests/test_formulas.py app:/tmp/test_formulas.py
+          docker compose exec -T app sh -c 'python -m venv --system-site-packages /tmp/v && /tmp/v/bin/pip install -q pytest \
+            && OCR_OPENTHAI_DIR=/opt/openthai OCR_FORMULAS_DIR=/opt/formulas /tmp/v/bin/python -m pytest -q -rs /tmp/test_formulas.py'
+      - name: Public demo with OpenThai at Render's free size (0.1 CPU, 512 MB)
+        run: |
+          docker compose exec -T db createdb -U ocr demo
+          image=$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q app)")
+          docker run -d --name demo --network "$(docker compose ps -q db | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')" \
+            --cpus 0.1 --memory 512m --memory-swap 512m -p 127.0.0.1:8100:10000 -e PORT=10000 -e OCR_DEMO_MODE=true \
+            -e OCR_ENGINE=openthai -e OCR_SECOND_READ=true -e OCR_OPENTHAI_LOW_MEMORY=true -e MALLOC_ARENA_MAX=2 -e MALLOC_TRIM_THRESHOLD_=100000 \
+            -e OCR_DATABASE_URL=postgresql://ocr:ocr-local-dev@db:5432/demo "$image"
+          python3 scripts/check_demo.py http://localhost:8100
+          curl -fsS http://localhost:8100/health | grep '"engine":{"name":"openthai"' | grep '"second_read":true'
+          docker stop demo
+          test "$(docker inspect -f '{{.State.OOMKilled}}' demo)" = false
+      - if: failure()
+        run: docker compose logs

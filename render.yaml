@@ -1,0 +1,33 @@
+# Public demo on Render's free plan (0.1 CPU, 512 MB). See docs/demo.md.
+services:
+  - type: web
+    name: ocr-center-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: OCR_DEMO_MODE
+        value: "true"
+      # Render passes these to the image build too, so this also puts the OpenThai model in the image.
+      - key: WITH_OPENTHAI
+        value: "1"
+      - key: OCR_ENGINE
+        value: openthai
+      # Tesseract fills in numbers and words OpenThai left out.
+      - key: OCR_SECOND_READ
+        value: "true"
+      # Without these three, one photo is enough to run out of 512 MB (docs/demo.md).
+      - key: OCR_OPENTHAI_LOW_MEMORY
+        value: "true"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: MALLOC_TRIM_THRESHOLD_
+        value: "100000"
+      # Render's edge (Cloudflare) overwrites this header. X-Forwarded-For can be forged.
+      - key: OCR_CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # Neon connection string. Entered in the Render dashboard, never in Git.
+      - key: OCR_DATABASE_URL
+        sync: false

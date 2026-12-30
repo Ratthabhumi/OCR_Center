@@ -1,0 +1,51 @@
+# Local deployment: `docker compose up -d`, then open http://localhost:8000
+# Uses the released image. In a clone, add --build to run your own code. See docs/install.md.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ocr
+      POSTGRES_PASSWORD: ${OCR_DB_PASSWORD:-ocr-local-dev}
+      POSTGRES_DB: ocr_center
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ocr -d ocr_center"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  app:
+    image: ghcr.io/ratthabhumi/ocr_center:${OCR_VERSION:-0.2.0}
+    build:
+      context: .
+      args:
+        WITH_OPENTHAI: ${WITH_OPENTHAI:-0}
+        WITH_FORMULAS: ${WITH_FORMULAS:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      OCR_DATABASE_URL: postgresql://ocr:${OCR_DB_PASSWORD:-ocr-local-dev}@db:5432/ocr_center
+      # Empty = development mode (no auth). Set e.g. "longrandomkey:myteam" before
+      # exposing the port beyond this machine.
+      OCR_API_KEYS: ${OCR_API_KEYS:-}
+      OCR_ENGINE: ${OCR_ENGINE:-tesseract}
+      OCR_FORMULAS: ${OCR_FORMULAS:-false}
+      OCR_SECOND_READ: ${OCR_SECOND_READ:-false}
+      OCR_ALLOWED_HOSTS: ${OCR_ALLOWED_HOSTS:-}
+      OCR_WORKERS: ${OCR_WORKERS:-1}
+      OCR_MAX_UPLOAD_MB: ${OCR_MAX_UPLOAD_MB:-50}
+      OCR_MAX_PAGES: ${OCR_MAX_PAGES:-300}
+      OCR_RATE_LIMIT_PER_MIN: ${OCR_RATE_LIMIT_PER_MIN:-240}
+      OCR_DEFAULT_LANGUAGE: ${OCR_DEFAULT_LANGUAGE:-auto}
+    volumes:
+      - files:/data
+    # Bound to localhost only: dev mode has no authentication.
+    ports:
+      - "127.0.0.1:${OCR_PORT:-8000}:8000"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  files:
