@@ -1,12 +1,17 @@
+# Routine version updates arrive once a month, as one pull request per ecosystem.
+# Security updates do not follow this schedule. They are controlled in the repository's security settings.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /
-    schedule: {interval: weekly}
-    open-pull-requests-limit: 5
+    schedule: {interval: monthly}
+    groups:
+      python: {patterns: ["*"]}
   - package-ecosystem: github-actions
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: monthly}
+    groups:
+      actions: {patterns: ["*"]}
   - package-ecosystem: docker
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: monthly}
